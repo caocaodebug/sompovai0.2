@@ -32,13 +32,20 @@ function makeStages(formula, tier, state, count, totalPoints) {
   for (let i = 0; i < count; i++) {
     const pts = i === count - 1 ? totalPoints - Math.round(base) * (count - 1) : Math.round(base);
     const prompt = i === 0
-      ? (t ? t.q : 'Apply the result above.')
+      ? (t ? t.q : { en: 'Apply the formula above to solve the stated problem.', km: 'ចូរអនុវត្តរូបមន្តខាងលើដើម្បីដោះស្រាយលំហាត់នេះ។' })
       : i === 1
-        ? `Show each step clearly for the previous result. State the rule you used.`
+        ? { en: 'Show every algebraic or physical derivation step clearly for the previous result and state the governing rule.', km: 'ចូរបង្ហាញជំហានគណនានីមួយៗឱ្យបានក្បោះក្បាយសម្រាប់លទ្ធផលខាងលើ ព្រមទាំងបញ្ជាក់វិធានឬទ្រឹស្តីបទដែលបានប្រើប្រាស់។' }
         : i === 2
-          ? `Check your answer and explain why it is valid. Give units or exact form where needed.`
-          : `Extend the result: state one exam-level condition where this method fails, and justify it.`;
-    stages.push({ label: STAGE_LABELS[i] || `(${i + 1})`, prompt, points: Math.max(1, pts), answer: i === 0 ? (t ? t.a : 'Answer key in the marking scheme.') : 'See stage 1 result and marking notes.' });
+          ? { en: 'Verify the solution, justify its mathematical or physical validity, and state exact form or SI units.', km: 'ចូរផ្ទៀងផ្ទាត់ចម្លើយរបស់អ្នក ពន្យល់ពីភាពត្រឹមត្រូវតាមលក្ខខណ្ឌកំណត់ និងបញ្ជាក់ទម្រង់ជាក់លាក់ ឬខ្នាតអន្តរជាតិឱ្យបានច្បាស់លាស់។' }
+          : { en: 'Extend the analysis: identify one exam-level boundary condition where this standard method ceases to apply and justify rigorously.', km: 'ពង្រីកការវិភាគ៖ ចូរបញ្ជាក់លក្ខខណ្ឌពិសេសកម្រិតប្រឡងបាក់ឌុបមួយករណី ដែលវិធីសាស្ត្រខាងលើពុំអាចអនុវត្តបាន ព្រមទាំងផ្តល់ហេតុផលបញ្ជាក់ឱ្យបានម៉ឺងម៉ាត់។' };
+    stages.push({
+      label: STAGE_LABELS[i] || `(${i + 1})`,
+      prompt,
+      points: Math.max(1, pts),
+      answer: i === 0
+        ? (t ? t.a : { en: 'Refer to the official marking scheme.', km: 'សូមពិនិត្យតារាងអត្រាកំណែពិន្ទុ។' })
+        : { en: 'Verify against stage (a) using the stated theorem and boundary conditions.', km: 'សូមផ្ទៀងផ្ទាត់ជាមួយលទ្ធផលនៃផ្នែក (a) ដោយអនុលោមតាមទ្រឹស្តីបទ និងលក្ខខណ្ឌកំណត់។' },
+    });
   }
   return stages;
 }
@@ -103,19 +110,61 @@ function sciencePaper(subject, lessonIds, rand) {
 
 function englishPaper(rand) {
   const qa = [
-    ['Choose the correct tense: She ___ (study) here since 2022.', 'has studied', 'Correct tense of a “since” clause uses present perfect.'],
-    ['Rewrite in the passive: “They built the bridge in 2010.”', 'The bridge was built in 2010.', 'Past simple passive: was/were + past participle.'],
-    ['Report this: He said, “I will come tomorrow.”', 'He said that he would come the next day.', 'Will → would; tomorrow → the next day.'],
+    [
+      { en: 'Choose the correct tense: She ___ (study) here since 2022.', km: 'ចូរបំពេញកាលកិរិយាសព្ទឱ្យបានត្រឹមត្រូវ៖ She ___ (study) here since 2022។' },
+      { en: 'has studied', km: 'has studied (បច្ចុប្បន្នកាលបរិបូរណ៍)' },
+      { en: 'A clause introduced by “since” denoting an action continuing to the present requires the present perfect tense.', km: 'ឃ្លាដែលភ្ជាប់ដោយ «since» បង្ហាញពីសកម្មភាពបន្តមកដល់បច្ចុប្បន្ន ត្រូវប្រើកាល Present Perfect (has/have + V3)។' },
+    ],
+    [
+      { en: 'Rewrite in the passive voice: “They built the bridge in 2010.”', km: 'ចូរសរសេរប្រយោគខាងក្រោមជាទម្រង់កម្មវាទ (Passive Voice)៖ “They built the bridge in 2010.”' },
+      { en: 'The bridge was built in 2010.', km: 'The bridge was built in 2010.' },
+      { en: 'Past simple passive follows the structure was/were + past participle (V3).', km: 'ទម្រង់កម្មវាទនៃអតីតកាលធម្មតាប្រើរចនាសម្ព័ន្ធ was/were + គុណកិរិយាអតីតកាល (V3)។' },
+    ],
+    [
+      { en: 'Convert to reported speech: He said, “I will come tomorrow.”', km: 'ចូរប្តូរប្រយោគផ្ទាល់ខាងក្រោមទៅជាសម្តីបញ្ជូន (Reported Speech)៖ He said, “I will come tomorrow.”' },
+      { en: 'He said that he would come the next day.', km: 'He said that he would come the next day.' },
+      { en: 'In reported speech after a past reporting verb, “will” backshifts to “would” and “tomorrow” shifts to “the next day”.', km: 'ក្នុងសម្តីបញ្ជូនដែលកិរិយាសព្ទរាយការណ៍ជាអតីតកាល «will» ត្រូវប្តូរទៅជា «would» ហើយ «tomorrow» ទៅជា «the next day»។' },
+    ],
   ];
   const multi = [
-    ['Combine into a conditional (type 2): “I do not have time, so I cannot travel.”', 'If I had time, I could travel / I would travel.', 'Type 2: If + past simple, would + base verb.'],
-    ['Transform using “so ... that”: “The box is very heavy. I cannot lift it.”', 'The box is so heavy that I cannot lift it.', 'Use “so + adjective + that + clause”.'],
-    ['Rewrite in reported speech: “Where do you live?” she asked me.', 'She asked me where I lived.', 'Reported wh-question: statement order, tense backshift.'],
+    [
+      { en: 'Combine into a second-conditional sentence: “I do not have time, so I cannot travel.”', km: 'ចូរផ្សំប្រយោគខាងក្រោមទៅជាល្បះលក្ខខណ្ឌប្រភេទទី ២ (Type 2 Conditional)៖ “I do not have time, so I cannot travel.”' },
+      { en: 'If I had time, I could travel / I would travel.', km: 'If I had time, I could travel / I would travel.' },
+      { en: 'Second conditional expresses an unreal present situation: If + past simple, would/could + base verb.', km: 'ល្បះលក្ខខណ្ឌប្រភេទទី ២ ប្រើសម្រាប់ស្ថានភាពផ្ទុយពីការពិតក្នុងបច្ចុប្បន្ន៖ If + Past Simple, would/could + V1។' },
+    ],
+    [
+      { en: 'Transform using “so ... that”: “The box is very heavy. I cannot lift it.”', km: 'ចូរកែសម្រួលប្រយោគដោយប្រើរចនាសម្ព័ន្ធ “so ... that”៖ “The box is very heavy. I cannot lift it.”' },
+      { en: 'The box is so heavy that I cannot lift it.', km: 'The box is so heavy that I cannot lift it.' },
+      { en: 'Express result with the pattern “so + adjective + that + result clause”.', km: 'បង្ហាញលទ្ធផលតាមរចនាសម្ព័ន្ធ «so + គុណនាម + that + ឃ្លាលទ្ធផល»។' },
+    ],
+    [
+      { en: 'Rewrite in reported speech: “Where do you live?” she asked me.', km: 'ចូរសរសេរសំណួរខាងក្រោមជាសម្តីបញ្ជូន៖ “Where do you live?” she asked me.' },
+      { en: 'She asked me where I lived.', km: 'She asked me where I lived.' },
+      { en: 'Reported wh-questions keep statement word order (subject + verb) and apply tense backshift.', km: 'សំណួរបញ្ជូនប្រភេទ Wh- ត្រូវប្រើលំដាប់ប្រយោគបញ្ជាក់ (ប្រធាន + កិរិយាសព្ទ) ព្រមទាំងបន្ថយកាលកិរិយាសព្ទ។' },
+    ],
   ];
-  const first = qa.map((q, i) => ({ n: i + 1, title: { en: `Double-stage question ${i + 1}`, km: `សំណួរពីរដំណាក់កាលទី ${i + 1}` }, stages: [{ label: `(A)`, prompt: q[0], points: [7, 7, 6][i], answer: q[1] }, { label: `(B)`, prompt: 'Explain the grammar rule you used in one sentence.', points: 0, answer: q[2], noMark: true }] }));
-  // 20 points across three double-stage questions: 7 + 7 + 6
-  const second = multi.map((q, i) => ({ n: i + 4, title: { en: `Multi-stage exercise ${i + 1}`, km: `លំហាត់ច្រើនដំណាក់កាលទី ${i + 1}` }, stages: [{ label: '(A)', prompt: q[0], points: 8, answer: q[1] }, { label: '(B)', prompt: 'Explain the rule you applied.', points: 2, answer: q[2] }] }));
-  return { sections: [{ title: { en: 'Section A: Double-stage questions (20 points)', km: 'ផ្នែក A៖ សំណួរពីរដំណាក់កាល (20 ពិន្ទុ)' }, exercises: first }, { title: { en: 'Section B: Multi-stage exercises (30 points)', km: 'ផ្នែក B៖ លំហាត់ច្រើនដំណាក់កាល (30 ពិន្ទុ)' }, exercises: second }] };
+  const first = qa.map((q, i) => ({
+    n: i + 1,
+    title: { en: `Double-stage question ${i + 1}`, km: `សំណួរពីរដំណាក់កាលទី ${i + 1}` },
+    stages: [
+      { label: '(A)', prompt: q[0], points: [7, 7, 6][i], answer: q[1] },
+      { label: '(B)', prompt: { en: 'State the governing grammar rule in one clear sentence.', km: 'ចូរបញ្ជាក់វិធានវេយ្យាករណ៍ដែលបានអនុវត្តក្នុងប្រយោគខាងលើឱ្យបានច្បាស់លាស់។' }, points: 0, answer: q[2], noMark: true },
+    ],
+  }));
+  const second = multi.map((q, i) => ({
+    n: i + 4,
+    title: { en: `Multi-stage exercise ${i + 1}`, km: `លំហាត់ច្រើនដំណាក់កាលទី ${i + 1}` },
+    stages: [
+      { label: '(A)', prompt: q[0], points: 8, answer: q[1] },
+      { label: '(B)', prompt: { en: 'Explain the syntactic transformation rule applied.', km: 'ចូរពន្យល់ពីវិធានផ្លាស់ប្តូររចនាសម្ព័ន្ធវេយ្យាករណ៍ដែលបានអនុវត្ត។' }, points: 2, answer: q[2] },
+    ],
+  }));
+  return {
+    sections: [
+      { title: { en: 'Section A: Double-stage questions (20 points)', km: 'ផ្នែក A៖ សំណួរពីរដំណាក់កាល (២០ ពិន្ទុ)' }, exercises: first },
+      { title: { en: 'Section B: Multi-stage exercises (30 points)', km: 'ផ្នែក B៖ លំហាត់ច្រើនដំណាក់កាល (៣០ ពិន្ទុ)' }, exercises: second },
+    ],
+  };
 }
 
 function khmerPaper(essayType) {

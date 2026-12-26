@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { makeT, tx } from './i18n.js';
 import { LESSONS, SUBJECTS, TOTAL_LESSONS } from './curriculum.js';
+import { loadUserWorkspace, saveUserWorkspace, subscribeAuth } from './firebase.js';
 
 export const STORAGE_KEY = 'sanctuary.v2';
 export const PRESENT_SECONDS = 1800;
@@ -68,6 +69,9 @@ function defaultState() {
     focusNote: '',
     mottoIndex: 0,
     waitlist: [],
+    customVideos: [],
+    watchedVideos: [],
+    videoNotes: {},
     syncUser: null,
   };
 }
@@ -88,6 +92,9 @@ function loadState() {
         streak: { ...base.streak, ...(parsed.streak || {}) },
         schedule: { ...base.schedule, ...(parsed.schedule || {}) },
         bookmarks: Array.isArray(parsed.bookmarks) && parsed.bookmarks.length === 4 ? parsed.bookmarks : base.bookmarks,
+        customVideos: Array.isArray(parsed.customVideos) ? parsed.customVideos : [],
+        watchedVideos: Array.isArray(parsed.watchedVideos) ? parsed.watchedVideos : [],
+        videoNotes: parsed.videoNotes && typeof parsed.videoNotes === 'object' ? parsed.videoNotes : {},
       },
       warning: null,
     };
@@ -173,8 +180,92 @@ function reducer(state, action) {
       return { ...state, bookmarks: next };
     }
     case 'addWaitlist': return { ...state, waitlist: [...state.waitlist, action.email] };
+    case 'addCustomVideo': {
+      const rest = (state.customVideos || []).filter((v) => v.id !== action.video.id);
+      return { ...state, customVideos: [action.video, ...rest].slice(0, 50) };
+    }
+    case 'removeCustomVideo': return { ...state, customVideos: (state.customVideos || []).filter((v) => v.id !== action.id) };
+    case 'toggleWatchedVideo': {
+      const cur = state.watchedVideos || [];
+      const has = cur.includes(action.id);
+      return { ...state, watchedVideos: has ? cur.filter((x) => x !== action.id) : [...cur, action.id].slice(-200) };
+    }
+    case 'setVideoNote': {
+      const next = { ...(state.videoNotes || {}) };
+      if (!action.text || !action.text.trim()) delete next[action.id];
+      else next[action.id] = action.text.slice(0, 2000);
+      return { ...state, videoNotes: next };
+    }
+    case 'hydrateCloud': {
+      const r = action.remote || {};
+      const unionStr = (a = [], b = [], max = 200) => [...new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])])].slice(0, max);
+      const mergeObjById = (a = [], b = [], max = 100) => {
+        const seen = new Set();
+        const out = [];
+        for (const item of [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])]) {
+          if (!item || typeof item !== 'object') continue;
+          const k = item.id || JSON.stringify(item);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          out.push(item);
+          if (out.length >= max) break;
+        }
+        return out;
+      };
+      return {
+        ...state,
+        profile: { ...state.profile, ...(r.profile || {}) },
+        prefs: { ...state.prefs, ...(r.prefs || {}) },
+        streak: r.streak ? {
+          ...state.streak,
+          ...r.streak,
+          streak: Math.max(state.streak?.streak || 0, r.streak.streak || 0),
+          best: Math.max(state.streak?.best || 0, r.streak.best || 0),
+          activeSeconds: Math.max(state.streak?.activeSeconds || 0, r.streak.activeSeconds || 0),
+          focusSeconds: Math.max(state.streak?.focusSeconds || 0, r.streak.focusSeconds || 0),
+          records: { ...(r.streak.records || {}), ...(state.streak?.records || {}) },
+        } : state.streak,
+        studied: unionStr(state.studied, r.studied, 100),
+        personalFormulas: mergeObjById(state.personalFormulas, r.personalFormulas, 100),
+        examResults: mergeObjById(state.examResults, r.examResults, 100),
+        schoolScores: Array.isArray(r.schoolScores) && r.schoolScores.length ? r.schoolScores : state.schoolScores,
+        schedule: r.schedule ? { ...state.schedule, ...r.schedule } : state.schedule,
+        history: mergeObjById(state.history, r.history, 40),
+        bookmarks: Array.isArray(r.bookmarks) && r.bookmarks.some(Boolean) ? r.bookmarks : state.bookmarks,
+        focusNote: r.focusNote || state.focusNote,
+        mottoIndex: typeof r.mottoIndex === 'number' ? r.mottoIndex : state.mottoIndex,
+        customVideos: mergeObjById(state.customVideos, r.customVideos, 50),
+        watchedVideos: unionStr(state.watchedVideos, r.watchedVideos, 200),
+        videoNotes: { ...(r.videoNotes || {}), ...(state.videoNotes || {}) },
+      };
+    }
     default: return state;
   }
+}
+
+function syncDigest(state) {
+  return JSON.stringify({
+    profile: state.profile,
+    prefs: state.prefs,
+    streakMeta: {
+      streak: state.streak?.streak || 0,
+      best: state.streak?.best || 0,
+      awardedDay: state.streak?.awardedDay || '',
+      focusMin: Math.floor((state.streak?.focusSeconds || 0) / 60),
+    },
+    studied: state.studied,
+    personalFormulas: state.personalFormulas,
+    examResults: state.examResults,
+    schoolScores: state.schoolScores,
+    schedule: state.schedule,
+    history: state.history,
+    bookmarks: state.bookmarks,
+    focusNote: state.focusNote,
+    mottoIndex: state.mottoIndex,
+    customVideos: state.customVideos,
+    watchedVideos: state.watchedVideos,
+    videoNotes: state.videoNotes,
+  });
 }
 
 const Ctx = createContext(null);
@@ -184,6 +275,14 @@ export function AppProvider({ children, onWarning }) {
   if (!initial.current) initial.current = loadState();
   const [state, dispatch] = useReducer(reducer, initial.current.state);
   const warned = useRef(false);
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const remoteExistsRef = useRef(false);
+  const hydratedUidRef = useRef('');
+  const lastDigestRef = useRef('');
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     if (initial.current.warning && !warned.current) { warned.current = true; onWarning?.(initial.current.warning); }
@@ -193,6 +292,73 @@ export function AppProvider({ children, onWarning }) {
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
   }, [state]);
+
+  // Subscribe to Firebase Auth (Google Login) and hydrate workspace from Firestore.
+  useEffect(() => {
+    const unsub = subscribeAuth(async (user) => {
+      setAuthUser(user || null);
+      setAuthReady(true);
+      if (!user) {
+        remoteExistsRef.current = false;
+        hydratedUidRef.current = '';
+        lastDigestRef.current = '';
+        dispatch({ type: 'patch', payload: { syncUser: null } });
+        return;
+      }
+      const syncUser = {
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || '',
+        photoURL: user.photoURL || '',
+      };
+      dispatch({ type: 'patch', payload: { syncUser } });
+      if (stateRef.current.profile?.name === 'Sophea' && user.displayName) {
+        dispatch({ type: 'profile', payload: { name: user.displayName.slice(0, 60) } });
+      }
+      if (hydratedUidRef.current === user.uid) return;
+      hydratedUidRef.current = user.uid;
+      setSyncing(true);
+      try {
+        const remote = await loadUserWorkspace(user.uid);
+        if (remote) {
+          remoteExistsRef.current = true;
+          dispatch({ type: 'hydrateCloud', remote });
+          lastDigestRef.current = syncDigest(stateRef.current);
+        } else {
+          remoteExistsRef.current = false;
+          await saveUserWorkspace(user.uid, user, stateRef.current, false);
+          remoteExistsRef.current = true;
+          lastDigestRef.current = syncDigest(stateRef.current);
+        }
+      } catch (err) {
+        console.error('Workspace sync load failed:', err);
+      } finally {
+        setSyncing(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Debounced cloud sync (>= 2500ms), skipping noisy 5-second streak ticks.
+  const digest = syncDigest(state);
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || hydratedUidRef.current !== authUser.uid) return;
+    if (digest === lastDigestRef.current) return;
+    const timer = setTimeout(async () => {
+      if (!authUser?.uid) return;
+      setSyncing(true);
+      try {
+        await saveUserWorkspace(authUser.uid, authUser, stateRef.current, remoteExistsRef.current);
+        remoteExistsRef.current = true;
+        lastDigestRef.current = syncDigest(stateRef.current);
+      } catch (err) {
+        console.error('Workspace sync save failed:', err);
+      } finally {
+        setSyncing(false);
+      }
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [digest, authReady, authUser]);
 
   // Apply preferences to the document root.
   useEffect(() => {
@@ -262,9 +428,10 @@ export function AppProvider({ children, onWarning }) {
         studiedCount, completion, subjectProgress,
         focusMinutes: Math.floor((state.streak.focusSeconds || 0) / 60),
         activeMinutes: Math.floor((state.streak.activeSeconds || 0) / 60),
+        authReady, syncing,
       },
     };
-  }, [state]);
+  }, [state, authReady, syncing]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

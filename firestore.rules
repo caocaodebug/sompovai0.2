@@ -1,0 +1,160 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all paths unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidProfile(profile) {
+      return profile is map
+        && profile.keys().hasAll(['name', 'school', 'stream', 'targetGrade', 'goal', 'avatar'])
+        && profile.keys().hasOnly(['name', 'school', 'stream', 'targetGrade', 'goal', 'avatar'])
+        && isValidString(profile.name, 1, 60)
+        && isValidString(profile.school, 0, 100)
+        && profile.stream in ['science', 'social']
+        && profile.targetGrade in ['A', 'B', 'C']
+        && profile.goal is number && profile.goal >= 15 && profile.goal <= 360
+        && profile.avatar is number && profile.avatar >= 0 && profile.avatar <= 10;
+    }
+
+    function isValidPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['lang', 'theme', 'fontSize', 'mist', 'wind', 'chimes', 'motion', 'glass'])
+        && prefs.keys().hasOnly(['lang', 'theme', 'fontSize', 'mist', 'wind', 'chimes', 'motion', 'glass'])
+        && prefs.lang in ['km', 'en']
+        && prefs.theme in ['dawn', 'dusk', 'nebula', 'emerald']
+        && prefs.fontSize in ['sm', 'md', 'lg', 'xl']
+        && prefs.mist is number && prefs.mist >= 0 && prefs.mist <= 100
+        && prefs.wind is number && prefs.wind >= 0 && prefs.wind <= 5
+        && prefs.chimes is bool
+        && prefs.motion in ['full', 'reduced']
+        && prefs.glass is bool;
+    }
+
+    function isValidStreak(streak) {
+      return streak is map
+        && streak.keys().hasAll(['activeSeconds', 'focusSeconds', 'lastDay', 'records', 'streak', 'best', 'awardedDay'])
+        && streak.keys().hasOnly(['activeSeconds', 'focusSeconds', 'lastDay', 'records', 'streak', 'best', 'awardedDay'])
+        && streak.activeSeconds is number && streak.activeSeconds >= 0 && streak.activeSeconds <= 10000000
+        && streak.focusSeconds is number && streak.focusSeconds >= 0 && streak.focusSeconds <= 10000000
+        && isValidString(streak.lastDay, 0, 20)
+        && streak.records is map && streak.records.size() <= 450
+        && streak.streak is number && streak.streak >= 0 && streak.streak <= 5000
+        && streak.best is number && streak.best >= 0 && streak.best <= 5000
+        && isValidString(streak.awardedDay, 0, 20);
+    }
+
+    function isValidSchedule(schedule) {
+      return schedule is map
+        && schedule.keys().hasAll(['slots', 'schoolMode'])
+        && schedule.keys().hasOnly(['slots', 'schoolMode'])
+        && schedule.slots is map && schedule.slots.size() <= 10
+        && schedule.schoolMode is map && schedule.schoolMode.size() <= 12;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidObjectList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidBookmarks(arr) {
+      return arr is list && arr.size() <= 4 && (arr.size() == 0 || arr[0] == null || arr[0] is map);
+    }
+
+    function isValidUserWorkspace(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'profile', 'prefs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL',
+          'profile', 'prefs', 'streak', 'studied',
+          'personalFormulas', 'examResults', 'schoolScores',
+          'schedule', 'history', 'bookmarks', 'focusNote',
+          'mottoIndex', 'customVideos', 'watchedVideos',
+          'videoNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidString(data.email, 3, 254)
+        && isValidString(data.displayName, 0, 120)
+        && (!('photoURL' in data) || isValidString(data.photoURL, 0, 512))
+        && isValidProfile(data.profile)
+        && isValidPrefs(data.prefs)
+        && (!('streak' in data) || isValidStreak(data.streak))
+        && (!('studied' in data) || isValidStringList(data.studied, 100))
+        && (!('personalFormulas' in data) || isValidObjectList(data.personalFormulas, 100))
+        && (!('examResults' in data) || isValidObjectList(data.examResults, 100))
+        && (!('schoolScores' in data) || isValidObjectList(data.schoolScores, 24))
+        && (!('schedule' in data) || isValidSchedule(data.schedule))
+        && (!('history' in data) || isValidObjectList(data.history, 40))
+        && (!('bookmarks' in data) || isValidBookmarks(data.bookmarks))
+        && (!('focusNote' in data) || isValidString(data.focusNote, 0, 1000))
+        && (!('mottoIndex' in data) || (data.mottoIndex is number && data.mottoIndex >= 0 && data.mottoIndex <= 1000))
+        && (!('customVideos' in data) || isValidObjectList(data.customVideos, 50))
+        && (!('watchedVideos' in data) || isValidStringList(data.watchedVideos, 200))
+        && (!('videoNotes' in data) || (data.videoNotes is map && data.videoNotes.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'photoURL',
+          'profile', 'prefs', 'streak', 'studied',
+          'personalFormulas', 'examResults', 'schoolScores',
+          'schedule', 'history', 'bookmarks', 'focusNote',
+          'mottoIndex', 'customVideos', 'watchedVideos',
+          'videoNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /test/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,22 +1,22 @@
-// Server-side API router. Pure Node, no dependencies, used by both the Vite dev
-// server middleware and the production static server.
+// Server-side API router. Used by both Vite dev middleware and production server.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { solveExercise, parseFormula, evaluateEssay, tryProvider, sanitizeDeep, normalizeText } from './engine.mjs';
 import { buildPaper } from '../src/lib/examBuilder.js';
-import { subjectById } from '../src/lib/curriculum.js';
+import { subjectById, lessonById } from '../src/lib/curriculum.js';
 import { EXAM_STYLES } from './examStyles.js';
 import { generatePaperAI } from './examAI.js';
-import { geminiConfigured, geminiStatus, fetchModels, modelLabel } from './gemini.mjs';
+import { geminiConfigured, geminiStatus, fetchModels, modelLabel, generateGemini, FEATURED_MODEL } from './gemini.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const RATE = new Map();
+const VIDEO_CACHE = new Map();
 
 function tooMany(ip) {
   const now = Date.now();
-  const win = 60_000, limit = 40;
+  const win = 60_000, limit = 60;
   const arr = (RATE.get(ip) || []).filter((t) => now - t < win);
   arr.push(now);
   RATE.set(ip, arr);
@@ -74,19 +74,77 @@ function nextStyle(cycle, slot) {
   };
 }
 
-async function youtubeSearch({ query, subject, keyword, part }) {
+export function extractYouTubeId(input) {
+  const s = String(input || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.replace(/^www\./, '');
+    if (host === 'youtu.be') {
+      const id = u.pathname.slice(1).split('/')[0];
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (host.endsWith('youtube.com')) {
+      const v = u.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      const m = /^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})/.exec(u.pathname);
+      if (m) return m[1];
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+async function verifyYouTubeOembed(id, meta = {}) {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  const watchUrl = `https://www.youtube.com/watch?v=${id}`;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4500);
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const data = await r.json();
+    if (!data?.title) return null;
+    return {
+      id,
+      title: data.title,
+      channel: data.author_name || meta.channel || 'YouTube',
+      summary: meta.summary || '',
+      url: watchUrl,
+      embedUrl: `https://www.youtube.com/embed/${id}?rel=0`,
+      thumbnail: data.thumbnail_url || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+      subject: meta.subject || 'auto',
+      lessonId: meta.lessonId || '',
+      tags: meta.tags || ['bacii', 'g12'],
+      part: meta.part || 0,
+      embedAllowed: true,
+      source: meta.source || 'gemini-search',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function youtubeSearch({ query, subject, lessonId, keyword, part }) {
   const token = process.env.YOUTUBE_ACCESS_TOKEN;
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!token && !apiKey) return { configured: false, reason: 'NO_YOUTUBE_CREDENTIALS' };
   const subjectName = subjectById(subject)?.name?.en || '';
-  const bits = [query, subject && subject !== 'auto' ? subjectName : '', keyword === 'bacii' ? 'BACII' : keyword === 'g12' ? 'Grade 12' : 'BACII Grade 12', 'Cambodia'].filter(Boolean);
+  const lessonObj = lessonId ? lessonById(lessonId) : null;
+  const bits = [
+    query,
+    subject && subject !== 'auto' ? subjectName : '',
+    lessonObj ? lessonObj.title.en : '',
+    keyword === 'bacii' ? 'BACII' : keyword === 'g12' ? 'Grade 12' : 'BACII Grade 12',
+    'Cambodia',
+  ].filter(Boolean);
   const params = new URLSearchParams({
     part: 'snippet', type: 'video', maxResults: '12', q: bits.join(' ').trim(), videoEmbeddable: 'true', safeSearch: 'strict', relevanceLanguage: 'km', order: 'relevance',
   });
   if (!token) params.set('key', apiKey);
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const timer = setTimeout(() => ctrl.abort(), 10000);
     const r = await fetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`, {
       headers: token ? { authorization: `Bearer ${token}` } : undefined,
       signal: ctrl.signal,
@@ -107,9 +165,10 @@ async function youtubeSearch({ query, subject, keyword, part }) {
         channel: it.snippet?.channelTitle || '',
         summary: (it.snippet?.description || '').replace(/\s+/g, ' ').slice(0, 180),
         url: `https://www.youtube.com/watch?v=${id}`,
-        embedUrl: `https://www.youtube.com/embed/${id}`,
-        thumbnail: it.snippet?.thumbnails?.medium?.url || '',
+        embedUrl: `https://www.youtube.com/embed/${id}?rel=0`,
+        thumbnail: it.snippet?.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
         subject,
+        lessonId: lessonId || '',
         tags: [keyword],
         part: part || 0,
         embedAllowed: true,
@@ -122,6 +181,62 @@ async function youtubeSearch({ query, subject, keyword, part }) {
   }
 }
 
+async function geminiGroundedVideoSearch({ query, subject, lessonId, keyword, part }) {
+  if (!geminiConfigured()) return [];
+  const cacheKey = JSON.stringify({ query: query.toLowerCase(), subject, lessonId, keyword, part });
+  const hit = VIDEO_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.videos;
+
+  const subjectObj = subject && subject !== 'auto' ? subjectById(subject) : null;
+  const lessonObj = lessonId ? lessonById(lessonId) : null;
+  const formulaObj = lessonObj && part > 0 ? lessonObj.formulas[part - 1] : null;
+  const topicText = [
+    query,
+    lessonObj ? `${lessonObj.title.en} (${lessonObj.title.km})` : '',
+    formulaObj ? formulaObj.title.en : '',
+    subjectObj ? `${subjectObj.name.en} (${subjectObj.name.km})` : 'Grade 12 BACII',
+  ].filter(Boolean).join(' — ');
+
+  const searchPrompt = `Search YouTube (site:youtube.com) for Cambodian Grade 12 / BACII (បាក់ឌុប / ទី១២) educational tutorial videos teaching: ${topicText}. ${keyword === 'bacii' ? 'Focus on BACII exam prep.' : keyword === 'g12' ? 'Focus on Grade 12 curriculum lessons.' : ''} List real YouTube watch links (youtube.com/watch?v=...) from teachers or MoEYS / E-School Cambodia channels with brief summaries.`;
+
+  const res = await generateGemini(searchPrompt, {
+    json: false,
+    thinkingLevel: 'low',
+    tools: [{ type: 'google_search' }],
+    attemptTimeoutMs: 18000,
+    lastTimeoutMs: 22000,
+    overallMs: 28000,
+  });
+  if (!res) return [];
+
+  const candidateIds = new Map();
+  for (const src of res.sources || []) {
+    const id = extractYouTubeId(src.url);
+    if (id && !candidateIds.has(id)) {
+      candidateIds.set(id, { title: src.title || '' });
+    }
+  }
+  const urlMatches = String(res.text || '').matchAll(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/g);
+  for (const m of urlMatches) {
+    if (m[1] && !candidateIds.has(m[1])) candidateIds.set(m[1], {});
+  }
+
+  const ids = [...candidateIds.keys()].slice(0, 8);
+  if (!ids.length) return [];
+  const verified = await Promise.all(
+    ids.map((id) => verifyYouTubeOembed(id, {
+      subject,
+      lessonId,
+      part: part || 0,
+      tags: ['bacii', 'g12'],
+      source: 'gemini-search',
+    }))
+  );
+  const videos = verified.filter(Boolean);
+  if (videos.length) VIDEO_CACHE.set(cacheKey, { at: Date.now(), videos });
+  return videos;
+}
+
 async function handle(req, res, pathname) {
   const queryUrl = new URL(req.url, 'http://localhost');
   const ip = req.socket?.remoteAddress || 'unknown';
@@ -130,15 +245,16 @@ async function handle(req, res, pathname) {
   if (pathname === '/api/health') {
     const configured = geminiConfigured();
     const status = configured ? await geminiStatus() : null;
-    const activeModel = status?.lastSuccess?.model || status?.models?.[0] || null;
+    const activeModel = status?.lastSuccess?.model || status?.featuredModel || FEATURED_MODEL;
     return send(res, 200, {
       ok: true,
       engine: configured ? 'gemini+local' : 'local',
       provider: configured ? 'gemini' : null,
-      model: activeModel,
-      modelLabel: activeModel ? modelLabel(activeModel) : null,
+      model: configured ? activeModel : null,
+      modelLabel: configured ? modelLabel(activeModel, status?.thinking || 'low') : null,
+      featuredModel: FEATURED_MODEL,
       models: status?.models || [],
-      thinking: status?.thinking || 'medium',
+      thinking: status?.thinking || 'low',
       time: new Date().toISOString(),
     });
   }
@@ -159,17 +275,35 @@ async function handle(req, res, pathname) {
     const subject = ['auto', 'math', 'physics', 'chem', 'bio', 'khmer', 'english'].includes(body.subject) ? body.subject : 'auto';
     if (problem.length < 3) return send(res, 422, { ok: false, error: 'EMPTY_PROBLEM' });
     if (problem.length > 1800) return send(res, 422, { ok: false, error: 'PROBLEM_TOO_LONG' });
+
+    // Feature Gemini Latest Flash ('gemini-helium') first when configured.
+    if (geminiConfigured()) {
+      const remote = await tryProvider('solve_exercise', { problem, subject });
+      const checked = remote && sanitizeDeep(remote);
+      if (checked && Array.isArray(checked.steps) && checked.steps.length >= 2 && checked.answer) {
+        const effSubject = checked.subject || (subject === 'auto' ? 'math' : subject);
+        return send(res, 200, {
+          ok: true,
+          data: {
+            ...checked,
+            subject: effSubject,
+            graph: effSubject === 'math' ? checked.graph || null : null,
+          },
+        });
+      }
+    }
+
+    // Fallback to deterministic exact local solver for supported templates.
     try {
       const local = solveExercise(problem, subject);
-      return send(res, 200, { ok: true, data: { ...local, engineLabel: 'Built-in exact solver' } });
+      return send(res, 200, { ok: true, data: { ...local, engineLabel: 'Built-in exact solver (fallback)' } });
     } catch (e) {
       if (e.code === 'NO_LOCAL_SOLVER' || e.message === 'NO_LOCAL_SOLVER') {
-        const remote = await tryProvider('solve_exercise', { problem, subject });
-        const checked = remote && sanitizeDeep(remote);
-        if (checked && Array.isArray(checked.steps) && checked.steps.length >= 2 && checked.answer) {
-          return send(res, 200, { ok: true, data: { ...checked, graph: checked.subject === 'math' || (subject === 'math') ? checked.graph || null : null } });
-        }
-        return send(res, 422, { ok: false, error: 'NO_SOLVER', message: 'The built-in solver covers quadratic equations, series RLC circuits and weak-acid pH. Add GOOGLE_GEMINI_AISTUDIO or GOOGLE_GEMINI_AISTUDIO2 on the server and retry if Gemini is available for open-ended problems.' });
+        return send(res, 422, {
+          ok: false,
+          error: 'NO_SOLVER',
+          message: 'Gemini Latest Flash could not answer right now, and the offline fallback only covers quadratic equations, series RLC circuits and weak-acid pH.',
+        });
       }
       return send(res, 422, { ok: false, error: e.message || 'SOLVE_FAILED' });
     }
@@ -180,12 +314,17 @@ async function handle(req, res, pathname) {
     if (!input) return send(res, 422, { ok: false, error: 'EMPTY_FORMULA' });
     if (input.length > 400) return send(res, 422, { ok: false, error: 'FORMULA_TOO_LONG' });
     try {
-      let data = parseFormula(input);
-      if (!data.matched) {
+      if (geminiConfigured()) {
         const remote = await tryProvider('parse_formula', { input });
         const checked = remote && sanitizeDeep(remote);
-        if (checked && checked.formula) data = { ...checked, matched: false, engine: 'gemini', engineLabel: checked.engineLabel || 'AI model' };
+        if (checked && checked.latex && checked.title) {
+          return send(res, 200, {
+            ok: true,
+            data: { ...checked, matched: true, engine: 'gemini', engineLabel: checked.engineLabel || modelLabel(FEATURED_MODEL) },
+          });
+        }
       }
+      const data = parseFormula(input);
       return send(res, 200, { ok: true, data });
     } catch (e) { return send(res, 422, { ok: false, error: e.message }); }
   }
@@ -193,10 +332,35 @@ async function handle(req, res, pathname) {
   if (pathname === '/api/essay') {
     const text = normalizeText(body.text || '');
     const essayType = body.essayType === 'explanatory' ? 'explanatory' : 'discussion';
+    const prompt = normalizeText(body.prompt || '');
     if (text.length < 40) return send(res, 422, { ok: false, error: 'ESSAY_TOO_SHORT' });
     if (text.length > 12000) return send(res, 422, { ok: false, error: 'ESSAY_TOO_LONG' });
-    try { return send(res, 200, { ok: true, data: evaluateEssay(text, essayType, normalizeText(body.prompt || '')) }); }
-    catch (e) { return send(res, 422, { ok: false, error: e.message }); }
+    try {
+      if (geminiConfigured()) {
+        const remote = await tryProvider('evaluate_essay', { text, essayType, prompt });
+        const checked = remote && sanitizeDeep(remote);
+        if (checked && typeof checked.score === 'number' && checked.breakdown && Array.isArray(checked.strengths) && Array.isArray(checked.improvements)) {
+          const localStats = evaluateEssay(text, essayType, prompt);
+          return send(res, 200, {
+            ok: true,
+            data: {
+              ...localStats,
+              score: Math.max(0, Math.min(75, Math.round(checked.score))),
+              breakdown: {
+                introduction: Math.max(0, Math.min(20, Math.round(Number(checked.breakdown.introduction) || 0))),
+                body: Math.max(0, Math.min(35, Math.round(Number(checked.breakdown.body) || 0))),
+                conclusion: Math.max(0, Math.min(20, Math.round(Number(checked.breakdown.conclusion) || 0))),
+              },
+              strengths: checked.strengths,
+              improvements: checked.improvements,
+              note: checked.note || localStats.note,
+              engine: checked.engineLabel || modelLabel(FEATURED_MODEL),
+            },
+          });
+        }
+      }
+      return send(res, 200, { ok: true, data: evaluateEssay(text, essayType, prompt) });
+    } catch (e) { return send(res, 422, { ok: false, error: e.message }); }
   }
 
   if (pathname === '/api/exam') {
@@ -227,7 +391,7 @@ async function handle(req, res, pathname) {
             nextIsRestart: pick.index === EXAM_STYLES.length - 1,
           },
           engine: ai ? 'gemini' : 'local',
-          engineLabel: ai ? ai.engineLabel : 'Local builder',
+          engineLabel: ai ? ai.engineLabel : 'Local builder (fallback)',
           model: ai?.model || null,
         };
       }));
@@ -243,25 +407,43 @@ async function handle(req, res, pathname) {
     try {
       fs.mkdirSync(DATA_DIR, { recursive: true });
       fs.appendFileSync(path.join(DATA_DIR, 'waitlist.jsonl'), JSON.stringify({ email, at: new Date().toISOString() }) + '\n');
-    } catch { /* storage is best-effort on small hosts */ }
+    } catch { /* best effort */ }
     return send(res, 200, { ok: true });
   }
 
+  if (pathname === '/api/videos/resolve') {
+    const url = String(body.url || '').trim();
+    const id = extractYouTubeId(url);
+    if (!id) return send(res, 422, { ok: false, error: 'BAD_YOUTUBE_URL' });
+    const resolved = await verifyYouTubeOembed(id, {
+      subject: body.subject || 'auto',
+      lessonId: body.lessonId || '',
+      part: Number(body.part || 0),
+      source: 'user',
+    });
+    if (!resolved) return send(res, 422, { ok: false, error: 'VIDEO_NOT_EMBEDDABLE' });
+    return send(res, 200, { ok: true, data: resolved });
+  }
+
   if (pathname === '/api/videos') {
-    // Source 1: YouTube Data API v3 when YOUTUBE_API_KEY or YOUTUBE_ACCESS_TOKEN is set.
     const q = normalizeText(body.query || '').toLowerCase();
     const subject = body.subject || 'auto';
+    const lessonId = typeof body.lessonId === 'string' ? body.lessonId : '';
     const keywordFilter = body.keyword || 'both';
     const part = Number(body.part || 0);
-    const yt = await youtubeSearch({ query: normalizeText(body.query || ''), subject, keyword: keywordFilter, part });
+
+    // 1. Try YouTube Data API v3 if credentials are present
+    const yt = await youtubeSearch({ query: normalizeText(body.query || ''), subject, lessonId, keyword: keywordFilter, part });
     if (yt.configured && yt.videos?.length) {
       return send(res, 200, { ok: true, data: { videos: yt.videos, configured: true, source: 'youtube', sourceCount: yt.videos.length, reason: null } });
     }
-    // Source 2: curated entries in data/videos.json (owner-verified).
+
+    // 2. Check curated data/videos.json if present
     let list = [];
     try { list = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'videos.json'), 'utf8')); } catch { list = []; }
     const filtered = (Array.isArray(list) ? list : []).filter((v) => {
       if (subject !== 'auto' && v.subject !== subject) return false;
+      if (lessonId && v.lessonId && v.lessonId !== lessonId) return false;
       if (keywordFilter !== 'both' && !(v.tags || []).includes(keywordFilter)) return false;
       if (part > 0 && Number(v.part) !== part) return false;
       if (q && !(`${v.title || ''} ${v.channel || ''}`.toLowerCase().includes(q))) return false;
@@ -270,11 +452,40 @@ async function handle(req, res, pathname) {
     if (filtered.length) {
       return send(res, 200, { ok: true, data: { videos: filtered, configured: true, source: 'curated', sourceCount: filtered.length, reason: yt.error || null } });
     }
-    const reason = !yt.configured ? 'NO_YOUTUBE_CREDENTIALS' : (yt.error || 'NO_RESULTS');
-    const message = reason === 'NO_YOUTUBE_CREDENTIALS'
-      ? 'Add YOUTUBE_API_KEY or YOUTUBE_ACCESS_TOKEN on the server, or put checked entries in data/videos.json.'
-      : `YouTube could not return videos (${reason}).`;
-    return send(res, 200, { ok: true, data: { videos: [], configured: false, source: 'none', sourceCount: 0, reason, message } });
+
+    // 3. Discover live verified embeddable YouTube study videos via Gemini Google Search + YouTube oEmbed check
+    const grounded = await geminiGroundedVideoSearch({
+      query: normalizeText(body.query || ''),
+      subject,
+      lessonId,
+      keyword: keywordFilter,
+      part,
+    });
+    if (grounded.length) {
+      return send(res, 200, {
+        ok: true,
+        data: {
+          videos: grounded,
+          configured: true,
+          source: 'gemini-search',
+          sourceCount: grounded.length,
+          reason: null,
+        },
+      });
+    }
+
+    const reason = !yt.configured ? (geminiConfigured() ? 'NO_EMBEDDABLE_RESULTS' : 'NO_VIDEO_PROVIDER') : (yt.error || 'NO_RESULTS');
+    return send(res, 200, {
+      ok: true,
+      data: {
+        videos: [],
+        configured: geminiConfigured() || yt.configured,
+        source: 'none',
+        sourceCount: 0,
+        reason,
+        message: 'No matching embeddable videos were returned for this filter yet. You can paste any YouTube lesson link below to study it right inside the classroom.',
+      },
+    });
   }
 
   return send(res, 404, { ok: false, error: 'NOT_FOUND' });

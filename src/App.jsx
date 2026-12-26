@@ -137,8 +137,12 @@ function Root({ warning }) {
               <button className="btn-icon hide-sm" onClick={cycleTheme} aria-label={t('top.theme')} title={t('top.theme')}><Icon name="sparkles" /></button>
               <button className="btn-icon hide-sm" onClick={() => toast(tx({ en: 'No new messages. Your schedule reminders show here.', km: 'គ្មានសារថ្មីទេ។ ការរំលឹកកាលវិភាគបង្ហាញនៅទីនេះ។' }))} aria-label={t('top.notifications')} title={t('top.notifications')}><Icon name="bell" /><span className="dot-red" /></button>
               <button className="btn-icon" onClick={() => setOverlay('settings')} aria-label={t('top.settings')} title={t('top.settings')}><Icon name="settings" /></button>
-              <button className="avatar-wrap" onClick={() => setOverlay('signin')} aria-label={t('settings.account')} title={t('settings.account')}>
-                <span className="avatar"><Avatar index={prof.avatar} /></span>
+              <button className="avatar-wrap" onClick={() => setOverlay('signin')} aria-label={t('settings.account')} title={state.syncUser?.email || t('settings.account')}>
+                <span className="avatar" style={{ overflow: 'hidden' }}>
+                  {state.syncUser?.photoURL
+                    ? <img src={state.syncUser.photoURL} alt={state.syncUser.displayName || 'Account'} referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                    : <Avatar index={prof.avatar} />}
+                </span>
               </button>
             </div>
           </div>

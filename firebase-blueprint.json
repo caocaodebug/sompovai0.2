@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private study workspace for an authenticated Grade 12 student, synced across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google account avatar URL.",
+          "maxLength": 512
+        },
+        "profile": {
+          "type": "object",
+          "description": "Student profile settings (name, school, stream, targetGrade, goal, avatar)."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "UI atmosphere preferences (lang, theme, fontSize, mist, wind, chimes, motion, glass)."
+        },
+        "streak": {
+          "type": "object",
+          "description": "Daily attendance streak and focus time counters."
+        },
+        "studied": {
+          "type": "array",
+          "description": "List of completed lesson IDs (bounded to curriculum length)."
+        },
+        "personalFormulas": {
+          "type": "array",
+          "description": "Student-composed formula cards."
+        },
+        "examResults": {
+          "type": "array",
+          "description": "Saved mock exam grading history."
+        },
+        "schoolScores": {
+          "type": "array",
+          "description": "Monthly school score entries."
+        },
+        "schedule": {
+          "type": "object",
+          "description": "Weekly study schedule and school exam mode configuration."
+        },
+        "history": {
+          "type": "array",
+          "description": "Solved exercise archive."
+        },
+        "bookmarks": {
+          "type": "array",
+          "description": "Four quick-resume study bookmark slots."
+        },
+        "focusNote": {
+          "type": "string",
+          "description": "Today's study focus note.",
+          "maxLength": 1000
+        },
+        "mottoIndex": {
+          "type": "number",
+          "description": "Selected motto index."
+        },
+        "customVideos": {
+          "type": "array",
+          "description": "Student-added YouTube study links."
+        },
+        "watchedVideos": {
+          "type": "array",
+          "description": "Video IDs marked as watched."
+        },
+        "videoNotes": {
+          "type": "object",
+          "description": "Study notes keyed by video or lesson ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace was last synced."
+        }
+      },
+      "required": ["uid", "email", "displayName", "profile", "prefs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private student workspace document strictly accessible only by the authenticated owner matching userId."
+    }
+  }
+}

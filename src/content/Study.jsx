@@ -25,10 +25,11 @@ function withTransition(fn) {
 
 function TierSteps({ formula, tier }) {
   const { tx, t } = useApp();
+  const ansText = tx(tier.a);
   const steps = [
-    { en: `Choose the rule: ${formula.plain}`, km: 'ជ្រើសរើសរូបមន្តដែលត្រូវប្រើ។' },
-    { en: 'Substitute the given values and keep the units consistent.', km: 'ជំនួសតម្លៃដែលដឹង ហើយរក្សាឯកតាឱ្យស្របគ្នា។' },
-    { en: `Simplify: ${tier.a}`, km: `សម្រួល៖ ${tier.a}` },
+    { en: `Select the governing formula: ${formula.plain}`, km: `ជ្រើសរើសរូបមន្តគោល៖ ${formula.plain}` },
+    { en: 'Substitute the given quantities and verify consistent SI units.', km: 'ជំនួសតម្លៃបរិមាណដែលប្រាប់ ដោយផ្ទៀងផ្ទាត់ឯកតា SI ឱ្យត្រឹមត្រូវ។' },
+    { en: `Evaluate and simplify: ${ansText}`, km: `គណនា និងសម្រួលលទ្ធផល៖ ${ansText}` },
   ];
   return (
     <>
@@ -38,7 +39,7 @@ function TierSteps({ formula, tier }) {
           <span className="small">{tx(s)}</span>
         </div>
       ))}
-      <div className="answer-inline small">{t('study.answer')}: {tier.a}</div>
+      <div className="answer-inline small">{t('study.answer')}: {ansText}</div>
     </>
   );
 }
@@ -47,12 +48,12 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
   const { t, tx } = useApp();
   const tierLabel = (n) => (n === 1 ? t('study.tier1') : n === 2 ? t('study.tier2') : t('study.tier3'));
   return (
-    <article className={`fcard glass ${isPersonal ? 'personal' : ''}`} aria-label={tx(formula.title)}>
+    <article className={`fcard glass ${isPersonal ? 'personal' : ''}`} style={{ width: '100%' }} aria-label={tx(formula.title)}>
       <div className="fcard-top">
         <div>
           {isPersonal && <span className="eyebrow" style={{ marginBottom: 6 }}><Icon name="sparkles" size="sm" /> {t('study.personal')}</span>}
           <h3>{tx(formula.title)}</h3>
-          <div className="tiny muted">{t('study.slide')} {index + 1} / {total}</div>
+          <div className="tiny muted">{t('study.partLabel')} {index + 1} / {total}</div>
         </div>
         {isPersonal && (
           <div className="row">
@@ -69,10 +70,10 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
       <div>
         <div className="tiny upper muted" style={{ marginBottom: 6 }}>{t('study.variables')}</div>
         <table className="vtable">
-          <thead><tr><th>{tx({ en: 'Symbol', km: 'សញ្ញា' })}</th><th>{tx({ en: 'Meaning', km: 'អត្ថន័យ' })}</th><th>{tx({ en: 'Unit', km: 'ឯកតា' })}</th></tr></thead>
+          <thead><tr><th>{tx({ en: 'Symbol', km: 'និមិត្តសញ្ញា' })}</th><th>{tx({ en: 'Meaning', km: 'អត្ថន័យ' })}</th><th>{tx({ en: 'Unit', km: 'ឯកតា' })}</th></tr></thead>
           <tbody>
             {(formula.vars || []).map((v, i) => (
-              <tr key={i}><td><Tex tex={String(v[0])} /></td><td>{v[1]}</td><td>{v[2]}</td></tr>
+              <tr key={i}><td><Tex tex={String(v[0])} /></td><td>{tx(v[1])}</td><td>{tx(v[2])}</td></tr>
             ))}
           </tbody>
         </table>
@@ -82,7 +83,7 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
           <div className="tiny upper muted" style={{ marginBottom: 6 }}>{t('study.practice')}</div>
           <div className="tiers">
             {formula.tiers.map((tier) => (
-              <Collapsible key={tier.tier} badge={tier.tier} title={`${tierLabel(tier.tier)} — ${tier.q}`}>
+              <Collapsible key={tier.tier} badge={tier.tier} title={`${tierLabel(tier.tier)} — ${tx(tier.q)}`}>
                 <div className="small semibold">{t('study.steps')}</div>
                 <TierSteps formula={formula} tier={tier} />
               </Collapsible>
@@ -100,79 +101,86 @@ export default function Study({ navigate, params = {} }) {
   const toast = useToast();
   const [subjectId, setSubjectId] = useState(params.subject || null);
   const [lessonId, setLessonId] = useState(params.lessonId || null);
-  const [slide, setSlide] = useState(0);
-  const [viewMode, setViewMode] = useState('cards');
+  // null = Part picker overview inside lesson; 0..n-1 = focused single formula part view
+  const [activePart, setActivePart] = useState(typeof params.slide === 'number' ? params.slide : null);
   const [chapterFilter, setChapterFilter] = useState('all');
   const [composer, setComposer] = useState('');
   const [preview, setPreview] = useState(null);
   const [parseErr, setParseErr] = useState('');
   const [parsing, setParsing] = useState(false);
   const [editingPersonal, setEditingPersonal] = useState(null);
-  const deckRef = useRef(null);
   const lastBookmarkKey = useRef('');
 
-  // React to deep links (dashboard subject card, compass jump, video back, etc.)
+  // React to deep links (dashboard subject card, compass jump, bookmark resume, video back)
   useEffect(() => {
     if (params.subject !== undefined) {
       const targetLesson = params.lessonId || null;
-      const lesson = targetLesson ? lessonById(targetLesson) : null;
-      const nextSubject = params.subject || (lesson ? lesson.subject : null);
+      const lessonObj = targetLesson ? lessonById(targetLesson) : null;
       withTransition(() => {
-        setSubjectId(params.subject || null);
+        setSubjectId(params.subject || (lessonObj ? lessonObj.subject : null));
         setLessonId(targetLesson);
         setChapterFilter('all');
       });
-      setSlide(params.slide || 0);
+      setActivePart(typeof params.slide === 'number' ? params.slide : null);
     } else if (params.lessonId) {
       const l = lessonById(params.lessonId);
-      if (l) { setSubjectId(l.subject); setLessonId(l.id); setSlide(params.slide || 0); }
+      if (l) {
+        setSubjectId(l.subject);
+        setLessonId(l.id);
+        setActivePart(typeof params.slide === 'number' ? params.slide : null);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.ts]);
 
   const subject = subjectId ? subjectById(subjectId) : null;
   const lesson = lessonId ? lessonById(lessonId) : null;
-  const personal = useMemo(() => state.personalFormulas.filter((f) => f.lessonId === lessonId && f.subject === subjectId), [state.personalFormulas, lessonId, subjectId]);
+  const personal = useMemo(
+    () => state.personalFormulas.filter((f) => f.lessonId === lessonId && f.subject === subjectId),
+    [state.personalFormulas, lessonId, subjectId],
+  );
   const formulas = useMemo(() => {
     if (!lesson) return [];
     const official = lesson.formulas.map((f) => ({ ...f, personal: false }));
     return [...official, ...personal.map((f) => ({ ...f, personal: true, expr: f.latex || f.plain, tiers: [] }))];
   }, [lesson, personal]);
-  const activeFormula = formulas[slide] || null;
 
-  // Jump to a formula requested by the compass.
+  // Clamp activePart if formulas list shrinks (e.g. deleting a personal formula)
+  const safePartIndex = activePart !== null && formulas.length > 0
+    ? Math.max(0, Math.min(activePart, formulas.length - 1))
+    : null;
+  const activeFormula = safePartIndex !== null ? formulas[safePartIndex] : null;
+
+  // Jump directly to a specific formula requested by Compass
   useEffect(() => {
     if (params.formulaId && lesson) {
       const idx = formulas.findIndex((f) => f.id === params.formulaId);
-      if (idx >= 0) { setSlide(idx); setTimeout(() => document.getElementById(`formula-${params.formulaId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 220); }
+      if (idx >= 0) setActivePart(idx);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.formulaId, lessonId, formulas.length]);
 
-  // Reading a slide saves it to bookmark slot 1 with a soft chime.
+  // Studying a formula part updates bookmark slot 1
   useEffect(() => {
-    if (!lesson || !subjectId) return;
-    const f = formulas[slide];
-    const key = `${subjectId}|${lessonId}|${slide}`;
+    if (!lesson || !subjectId || safePartIndex === null) return;
+    const f = formulas[safePartIndex];
+    const key = `${subjectId}|${lessonId}|${safePartIndex}`;
     if (lastBookmarkKey.current === key) return;
     lastBookmarkKey.current = key;
     dispatch({
-      type: 'setBookmark', slot: 0,
-      bookmark: { subject: subjectId, lessonId, slide, slideTitle: f ? tx(f.title) : tx(lesson.title), at: Date.now() },
+      type: 'setBookmark',
+      slot: 0,
+      bookmark: {
+        subject: subjectId,
+        lessonId,
+        slide: safePartIndex,
+        slideTitle: f ? tx(f.title) : tx(lesson.title),
+        at: Date.now(),
+      },
     });
     if (f) { sound.chime('save'); toast(t('study.bookmarked')); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId, slide, formulas.length, subjectId]);
-
-  // Keep the deck snapped to the active slide.
-  useEffect(() => {
-    if (viewMode !== 'cards' || !deckRef.current || !activeFormula) return;
-    const child = deckRef.current.children[slide];
-    if (child && document.documentElement.dataset.motion !== 'reduced') {
-      deckRef.current.scrollTo({ left: child.offsetLeft - deckRef.current.offsetLeft, behavior: 'smooth' });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slide, viewMode, formulas.length]);
+  }, [lessonId, safePartIndex, formulas.length, subjectId]);
 
   const filteredLessons = useMemo(() => {
     if (!subjectId) return [];
@@ -183,11 +191,18 @@ export default function Study({ navigate, params = {} }) {
   }, [subjectId, chapterFilter]);
 
   const pickSubject = (id) => {
-    withTransition(() => { setSubjectId(id); setLessonId(null); setChapterFilter('all'); setSlide(0); });
+    withTransition(() => { setSubjectId(id); setLessonId(null); setChapterFilter('all'); setActivePart(null); });
     sound.chime('tap');
   };
+
   const pickLesson = (id) => {
-    withTransition(() => { setLessonId(id); setSlide(0); setEditingPersonal(null); });
+    withTransition(() => { setLessonId(id); setActivePart(null); setEditingPersonal(null); setPreview(null); });
+    sound.chime('tap');
+  };
+
+  const openPart = (idx) => {
+    withTransition(() => { setActivePart(idx); });
+    window.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === 'reduced' ? 'auto' : 'smooth' });
     sound.chime('tap');
   };
 
@@ -199,7 +214,9 @@ export default function Study({ navigate, params = {} }) {
       const data = await apiPost('/api/formula', { input }, { timeout: 85000 });
       setPreview({ ...data, varsText: (data.vars || []).map((v) => v.join(' | ')).join('\n') });
     } catch (e) {
-      setParseErr(e.code === 'RATE_LIMITED' ? tx({ en: 'Too many requests. Wait a minute and try again.', km: 'ស្នើច្រើនពេក។ រង់ចាំមួយនាទី រួចព្យាយាមម្តងទៀត។' }) : tx({ en: 'Could not parse this formula. Check the text and try again.', km: 'មិនអាចញែករូបមន្តនេះបានទេ។ ពិនិត្យអក្សរ រួចព្យាយាមម្តងទៀត។' }));
+      setParseErr(e.code === 'RATE_LIMITED'
+        ? tx({ en: 'Too many requests. Please wait one minute and try again.', km: 'សំណើច្រើនពេក។ សូមរង់ចាំមួយនាទី រួចព្យាយាមម្តងទៀត។' })
+        : tx({ en: 'Unable to parse this formula. Verify the notation and try again.', km: 'មិនអាចញែករូបមន្តនេះបានទេ។ សូមពិនិត្យសំណេររូបមន្ត រួចព្យាយាមម្តងទៀត។' }));
     } finally { setParsing(false); }
   };
 
@@ -219,7 +236,7 @@ export default function Study({ navigate, params = {} }) {
         formula: { id, subject: subjectId, lessonId: lessonId || '', title: preview.title, plain: preview.plain, latex: preview.latex, meaning: preview.meaning, how: preview.how, vars, source: preview.source, createdAt: Date.now() },
       });
       toast(t('action.save') + ' ✓');
-      setSlide(formulas.length);
+      setActivePart(formulas.length);
     }
     sound.chime('save');
     setPreview(null);
@@ -228,18 +245,27 @@ export default function Study({ navigate, params = {} }) {
 
   const startEdit = (f) => {
     setEditingPersonal({ id: f.id, varsText: (f.vars || []).map((v) => v.join(' | ')).join('\n') });
-    setPreview({ title: { ...f.title }, plain: f.plain, latex: f.latex || f.plain, meaning: { ...f.meaning }, how: f.how, source: f.source, varsText: (f.vars || []).map((v) => v.join(' | ')).join('\n') });
+    setPreview({
+      title: { ...f.title },
+      plain: f.plain,
+      latex: f.latex || f.plain,
+      meaning: { ...f.meaning },
+      how: typeof f.how === 'string' ? f.how : tx(f.how),
+      source: f.source,
+      varsText: (f.vars || []).map((v) => v.join(' | ')).join('\n'),
+    });
     setComposer(f.plain || '');
+    setActivePart(null);
     window.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === 'reduced' ? 'auto' : 'smooth' });
   };
 
   const removePersonal = (f) => {
     dispatch({ type: 'removePersonalFormula', id: f.id });
     toast(t('action.delete'));
-    setSlide(0);
+    setActivePart(null);
   };
 
-  /* ---------------- Step 1: subject picker ---------------- */
+  /* ---------------- Step 1: Subject picker ---------------- */
   if (!subject) {
     return (
       <div className="page-enter">
@@ -285,7 +311,7 @@ export default function Study({ navigate, params = {} }) {
                   <div className="progress"><span style={{ transform: `scaleX(${prog.ratio})` }} /></div>
                   <div className="sc-foot">
                     <span>{prog.done}/{prog.total} {t('common.lessons')}</span>
-                    <span>{formulaCount} {t('common.formulas')}</span>
+                    <span>{formulaCount} {t('study.partsUnit')}</span>
                   </div>
                 </button>
               </Reveal>
@@ -296,7 +322,7 @@ export default function Study({ navigate, params = {} }) {
     );
   }
 
-  /* ---------------- Step 2: lesson picker ---------------- */
+  /* ---------------- Step 2: Lesson picker ---------------- */
   if (!lesson) {
     const prog = derived.subjectProgress[subject.id];
     return (
@@ -319,7 +345,7 @@ export default function Study({ navigate, params = {} }) {
               </div>
             </div>
             <div className="col" style={{ gap: 6, minWidth: 180 }}>
-              <div className="row between small"><span>{tx({ en: 'Progress', km: 'ការរីចម្រើន' })}</span><b>{prog.done}/{prog.total}</b></div>
+              <div className="row between small"><span>{tx({ en: 'Progress', km: 'វឌ្ឍនភាព' })}</span><b>{prog.done}/{prog.total}</b></div>
               <div className="progress"><span style={{ transform: `scaleX(${prog.ratio})` }} /></div>
             </div>
           </div>
@@ -328,13 +354,13 @@ export default function Study({ navigate, params = {} }) {
           {filteredLessons.map((l, i) => {
             const done = state.studied.includes(l.id);
             return (
-              <Reveal key={l.id} delay={i * 45} className={`lesson-card glass`}>
+              <Reveal key={l.id} delay={i * 45} className="lesson-card glass">
                 <button className="row grow" style={{ border: 0, background: 'transparent', textAlign: 'left', gap: 14, padding: 0, color: 'inherit' }} onClick={() => pickLesson(l.id)}>
                   <span className="lesson-num mono">{String(LESSONS.indexOf(l) + 1).padStart(2, '0')}</span>
                   <span className="col grow" style={{ gap: 4 }}>
                     <span className="tiny upper muted">{tx(l.chapter)}</span>
                     <strong style={{ fontSize: '1rem' }}>{tx(l.title)}</strong>
-                    <span className="small muted">{l.formulas.length} {t('common.formulas')}</span>
+                    <span className="small muted">{l.formulas.length} {t('study.partsUnit')}</span>
                   </span>
                 </button>
                 <button
@@ -354,18 +380,98 @@ export default function Study({ navigate, params = {} }) {
     );
   }
 
-  /* ---------------- Step 3: lesson reader ---------------- */
   const done = state.studied.includes(lesson.id);
   const siblingLessons = lessonsBySubject(subject.id);
+
+  /* ---------------- Step 4: Focused single formula part view ---------------- */
+  if (safePartIndex !== null && activeFormula) {
+    const isFirst = safePartIndex === 0;
+    const isLast = safePartIndex === formulas.length - 1;
+    return (
+      <div className="page-enter">
+        <div className="reader-toolbar glass no-print">
+          <button className="btn btn-sm" onClick={() => withTransition(() => setActivePart(null))}>
+            <Icon name="chevronLeft" size="sm" /> {t('study.backParts')}
+          </button>
+          <button className="btn btn-sm btn-ghost" onClick={() => { setLessonId(null); setActivePart(null); }}>
+            {t('study.backLessons')}
+          </button>
+          <span className="chip coral">{t('study.partLabel')} {safePartIndex + 1} / {formulas.length}</span>
+          <span className="grow" />
+          <span className="small muted hide-sm truncate" style={{ maxWidth: 240 }}>{tx(lesson.title)}</span>
+          <button className="btn btn-sm btn-primary" onClick={() => navigate('video', { subject: subject.id, lessonId: lesson.id, part: safePartIndex + 1 })}>
+            <Icon name="playCircle" size="sm" /> {t('study.lessonVideo')}
+          </button>
+        </div>
+
+        <div id={`formula-${activeFormula.id}`}>
+          <FormulaCard
+            formula={activeFormula}
+            index={safePartIndex}
+            total={formulas.length}
+            isPersonal={!!activeFormula.personal}
+            onEdit={startEdit}
+            onDelete={removePersonal}
+          />
+        </div>
+
+        <div className="row between wrap gap-2 mt-3 no-print">
+          <button
+            className="btn"
+            onClick={() => openPart(isFirst ? null : safePartIndex - 1)}
+          >
+            <Icon name="chevronLeft" size="sm" /> {isFirst ? t('study.backParts') : t('study.prevPart')}
+          </button>
+
+          <div className="dots" role="tablist" aria-label={t('study.pickPart')} style={{ marginTop: 0 }}>
+            {formulas.map((f, i) => (
+              <button
+                key={f.id}
+                role="tab"
+                aria-selected={safePartIndex === i}
+                className={`dot ${safePartIndex === i ? 'active' : ''} ${f.personal ? 'personal' : ''}`}
+                onClick={() => openPart(i)}
+                aria-label={`${t('study.partLabel')} ${i + 1}`}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+
+          {!isLast ? (
+            <button className="btn btn-primary" onClick={() => openPart(safePartIndex + 1)}>
+              {t('study.nextPart')} <Icon name="chevronRight" size="sm" />
+            </button>
+          ) : (
+            <button
+              className="btn btn-accent"
+              onClick={() => {
+                if (!done) {
+                  dispatch({ type: 'toggleStudied', id: lesson.id });
+                  sound.chime('complete');
+                  toast(t('study.marked'));
+                }
+                withTransition(() => setActivePart(null));
+              }}
+            >
+              <Icon name="check" size="sm" /> {t('study.finishLesson')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------------- Step 3: Part / Formula picker inside lesson ---------------- */
   return (
     <div className="page-enter">
       <div className="reader-toolbar glass no-print">
-        <button className="btn btn-sm" onClick={() => setLessonId(null)}><Icon name="chevronLeft" size="sm" /> {t('study.backLessons')}</button>
-        <button className="btn btn-sm btn-ghost" onClick={() => { setLessonId(null); setSubjectId(null); }}>{t('study.backSubjects')}</button>
+        <button className="btn btn-sm" onClick={() => { setLessonId(null); setActivePart(null); }}><Icon name="chevronLeft" size="sm" /> {t('study.backLessons')}</button>
+        <button className="btn btn-sm btn-ghost" onClick={() => { setLessonId(null); setSubjectId(null); setActivePart(null); }}>{t('study.backSubjects')}</button>
         <span className="grow" />
         <label className="row small" style={{ gap: 6 }}>
           <span className="muted nowrap">{t('study.switch')}</span>
-          <select className="field select" style={{ padding: '6px 30px 6px 12px', width: 'auto', maxWidth: 200 }} value={lessonId} onChange={(e) => { setLessonId(e.target.value); setSlide(0); }} aria-label={t('study.switch')}>
+          <select className="field select" style={{ padding: '6px 30px 6px 12px', width: 'auto', maxWidth: 200 }} value={lessonId} onChange={(e) => { setLessonId(e.target.value); setActivePart(null); }} aria-label={t('study.switch')}>
             {siblingLessons.map((l) => <option key={l.id} value={l.id}>{tx(l.title)}</option>)}
           </select>
         </label>
@@ -380,10 +486,17 @@ export default function Study({ navigate, params = {} }) {
             <span className="eyebrow">{tx(subject.name)} · {tx(lesson.chapter)}</span>
             <h1>{tx(lesson.title)}</h1>
           </div>
-          <button className={`btn ${done ? 'btn-accent' : 'btn-primary'}`} onClick={() => { dispatch({ type: 'toggleStudied', id: lesson.id }); sound.chime(done ? 'tap' : 'complete'); if (!done) toast(t('study.marked')); }} aria-pressed={done}>
-            <span className="check-btn on" style={{ width: 24, height: 24, minWidth: 24, background: 'rgba(255,255,255,0.25)' }}>{done ? <Icon name="check" size="sm" /> : null}</span>
-            {done ? t('common.studied') : t('study.markStudied')}
-          </button>
+          <div className="row wrap gap-2">
+            {formulas.length > 0 && (
+              <button className="btn btn-primary" onClick={() => openPart(0)}>
+                {t('study.startPart1')} <Icon name="chevronRight" size="sm" />
+              </button>
+            )}
+            <button className={`btn ${done ? 'btn-accent' : ''}`} onClick={() => { dispatch({ type: 'toggleStudied', id: lesson.id }); sound.chime(done ? 'tap' : 'complete'); if (!done) toast(t('study.marked')); }} aria-pressed={done}>
+              <span className="check-btn on" style={{ width: 24, height: 24, minWidth: 24, background: done ? 'rgba(255,255,255,0.25)' : 'var(--ink-soft)' }}>{done ? <Icon name="check" size="sm" /> : null}</span>
+              {done ? t('common.studied') : t('study.markStudied')}
+            </button>
+          </div>
         </div>
         <p className="small">{tx(lesson.summary)}</p>
         <div className="source-notes">
@@ -398,6 +511,36 @@ export default function Study({ navigate, params = {} }) {
         </div>
         {lesson.formulas.length === 0 && <p className="small muted">{t('study.noFormulaLessons')}</p>}
       </section>
+
+      {formulas.length > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <h2>{t('study.pickPart')} <span className="muted small">· {formulas.length} {t('study.partsUnit')}</span></h2>
+          </div>
+          <div className="lesson-grid">
+            {formulas.map((f, i) => (
+              <Reveal key={f.id} delay={i * 35} className="lesson-card glass">
+                <button
+                  className="row grow"
+                  style={{ border: 0, background: 'transparent', textAlign: 'left', gap: 14, padding: 0, color: 'inherit', width: '100%' }}
+                  onClick={() => openPart(i)}
+                >
+                  <span className="lesson-num mono">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="col grow" style={{ gap: 6, minWidth: 0 }}>
+                    <span className="row wrap" style={{ gap: 6 }}>
+                      <span className="tiny upper muted">{t('study.partLabel')} {i + 1} / {formulas.length}</span>
+                      {f.personal && <span className="chip coral">{t('study.personal')}</span>}
+                    </span>
+                    <strong style={{ fontSize: '1rem' }}>{tx(f.title)}</strong>
+                    <span className="small muted" style={{ overflowWrap: 'anywhere' }}>{tx(f.meaning)}</span>
+                  </span>
+                  <Icon name="chevronRight" size="sm" />
+                </button>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      )}
 
       {lesson.formulas.length > 0 && (
         <>
@@ -443,8 +586,8 @@ export default function Study({ navigate, params = {} }) {
                 <label>{tx({ en: 'Meaning (Khmer)', km: 'អត្ថន័យ (ខ្មែរ)' })}
                   <input className="field" value={preview.meaning?.km || ''} onChange={(e) => setPreview({ ...preview, meaning: { ...preview.meaning, km: e.target.value } })} />
                 </label>
-                <label>{tx({ en: 'How it works', km: 'របៀបប្រើ' })}
-                  <input className="field" value={preview.how || ''} onChange={(e) => setPreview({ ...preview, how: e.target.value })} />
+                <label>{tx({ en: 'How it works', km: 'របៀបប្រើប្រាស់' })}
+                  <input className="field" value={typeof preview.how === 'string' ? preview.how : tx(preview.how)} onChange={(e) => setPreview({ ...preview, how: e.target.value })} />
                 </label>
                 <label>{tx({ en: 'Variables: one per line as symbol | meaning | unit', km: 'អថេរ៖ មួយក្នុងមួយបន្ទាត់ ជា សញ្ញា | អត្ថន័យ | ឯកតា' })}
                   <textarea className="field mono" value={preview.varsText || ''} onChange={(e) => setPreview({ ...preview, varsText: e.target.value })} />
@@ -453,38 +596,11 @@ export default function Study({ navigate, params = {} }) {
                   <button className="btn btn-primary" onClick={savePreview}><Icon name="check" size="sm" /> {t('study.saveFormula')}</button>
                   <button className="btn btn-ghost" onClick={() => { setPreview(null); setEditingPersonal(null); }}>{t('action.cancel')}</button>
                 </div>
-                <p className="tiny muted">{preview.matched ? tx({ en: 'Matched a verified formula pattern. Check the fields before saving.', km: 'ត្រូវនឹងទម្រង់រូបមន្តដែលបានផ្ទៀងផ្ទាត់។ ពិនិត្យព័ត៌មានមុនរក្សាទុក។' }) : tx({ en: 'Parsed from your notes. Not curriculum-verified.', km: 'ញែកពីកំណត់ត្រារបស់អ្នក។ មិនទាន់ផ្ទៀងផ្ទាត់តាមកម្មវិធីសិក្សាទេ។' })}</p>
+                <p className="tiny muted">{preview.matched ? tx({ en: 'Matched a verified formula pattern. Review the fields before saving.', km: 'ត្រូវនឹងទម្រង់រូបមន្តដែលបានផ្ទៀងផ្ទាត់។ សូមពិនិត្យព័ត៌មានមុនរក្សាទុក។' }) : tx({ en: 'Parsed from your notes via Gemini. Review before saving.', km: 'បានញែកពីកំណត់ត្រារបស់អ្នក។ សូមពិនិត្យផ្ទៀងផ្ទាត់មុនរក្សាទុក។' })}</p>
               </div>
             </div>
           )}
         </>
-      )}
-
-      {formulas.length > 0 && (
-        <section className="section">
-          <div className="section-head no-print">
-            <h2>{t('study.reader')} <span className="muted small">· {formulas.length} {t('common.formulas')}</span></h2>
-            <Segmented label="view" value={viewMode} onChange={setViewMode} options={[
-              { value: 'cards', label: t('study.viewCards') }, { value: 'list', label: t('study.viewList') },
-            ]} />
-          </div>
-          <div className={`deck-wrap ${viewMode}`} ref={deckRef}>
-            <div className={`deck ${viewMode === 'list' ? 'list' : ''}`}>
-              {formulas.map((f, i) => (
-                <div key={f.id} id={`formula-${f.id}`} className={viewMode === 'cards' ? '' : 'w-full'} style={{ flex: viewMode === 'cards' ? undefined : '1 1 auto', width: viewMode === 'list' ? '100%' : undefined }} onPointerEnter={() => { if (viewMode === 'cards') setSlide(i); }}>
-                  <FormulaCard formula={f} index={i} total={formulas.length} isPersonal={!!f.personal} onEdit={startEdit} onDelete={removePersonal} />
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="dots no-print" role="tablist" aria-label={t('study.slide')}>
-            {formulas.map((f, i) => (
-              <button key={f.id} role="tab" aria-selected={slide === i} className={`dot ${slide === i ? 'active' : ''} ${f.personal ? 'personal' : ''}`} onClick={() => { setSlide(i); }} aria-label={`${t('study.slide')} ${i + 1}${f.personal ? ` (${t('study.personal')})` : ''}`}>
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </section>
       )}
 
       <section className="section">

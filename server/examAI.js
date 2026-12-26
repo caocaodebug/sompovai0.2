@@ -1,19 +1,14 @@
-// AI exam generation. Sends the full selected lesson content to Gemini and
-// asks for a paper in the requested style, in English and formal academic
-// Khmer. Falls back to the local builder when the model is unavailable or the
-// JSON fails validation.
+// AI exam generation. Sends the full selected lesson content to Gemini Latest Flash
+// ('gemini-helium') and asks for a paper in the requested style, in English and
+// formal academic Hard-Khmer. Falls back to the local builder when unavailable.
 import { LESSONS, subjectById } from '../src/lib/curriculum.js';
 import { generateGemini, parseJsonLoose, modelLabel } from './gemini.mjs';
 
-const KHMER_STYLE = 'KHMER LANGUAGE RULES (mandatory): Every "km" field must be written in HARD, formal, literary, academic Khmer at Grade 12 level. Translate the meaning of the mathematics or science, never the English words one by one. Use natural Khmer sentence order, complete clauses, correct Khmer technical terms (for example សមីការ, ដេរីវេ, អាំងតេក្រាល, អាំប៉េដង់, ប្រេះអ៉ីដ្រូសែន, ម៉ូលេគុល), and proper Khmer punctuation (។ ៖ « »). Do not transliterate English. Do not leave English words, English phrases or English word order inside Khmer sentences. Do not copy the English structure. The Khmer must read as if it were written originally by a Khmer literature and mathematics teacher for the national exam, so a student who knows no English understands every sentence completely. BAD (soft, word-by-word): «គណនា តម្លៃ នៃ x ដោយ ការ ប្រើ រូបមន្ត» — never write like this. GOOD (hard, natural academic Khmer): «ចូរប្រើរូបមន្តដែលបានរៀន ដើម្បីគណនាតម្លៃនៃ x ហើយបញ្ជាក់ហេតុផលនៃជំហាននីមួយៗឱ្យបានច្បាស់លាស់។»';
-const BILINGUAL = 'Every text field except "difficulty", "formula" and "plain" must be an object {"en": "English text", "km": "អក្សរខ្មែរ"}. The "km" text is a complete translation in its own right, not a gloss of the English. Math must use standard LaTeX inside "formula". Reply with JSON only.';
+const KHMER_STYLE = 'KHMER LANGUAGE RULES (mandatory): Every "km" field must be written in HARD, formal, literary, academic Khmer at Grade 12 BACII standard. Translate the complete mathematical or scientific meaning naturally, never English words one by one. Use authentic Khmer syntax, complete formal clauses, standard MoEYS Khmer terminology (for example: សមីការ, ដេរីវេ, អនុវត្តន៍ដេរីវេ, អាំងតេក្រាល, អាំប៉េដង់, កំហាប់អ៊ីយ៉ុងអ៊ីដ្រូសែន, ម៉ូលេគុល, មាឌ, មុំផាស, អាំងទែផេរ៉ង់), and Khmer punctuation (។ ៖ « »). Never leave English function words or English sentence structure inside Khmer text. BAD (soft literal Khmer): «គណនា តម្លៃ នៃ x ដោយ ការ ប្រើ រូបមន្ត» — NEVER write like this. GOOD (hard academic Khmer): «ចូរអនុវត្តរូបមន្តស្តង់ដារ ដើម្បីគណនាតម្លៃនៃ x ព្រមទាំងបញ្ជាក់ហេតុផលនៃជំហានដោះស្រាយនីមួយៗឱ្យបានក្បោះក្បាយ។»';
+const BILINGUAL = 'Every text field except "difficulty", "formula" and "plain" must be an object {"en": "English text", "km": "អក្សរខ្មែរ"}. The "km" text must be complete formal academic Khmer in its own right. Math must use standard LaTeX inside "formula". Reply with valid JSON only.';
 const KHMER_RE = /[\u1780-\u17FF]/;
 const LATIN_STOP = /\b(the|and|of|to|for|with|from|this|that|these|those|find|show|explain|calculate|what|which|where|when|is|are|was|were|be|by|in|on|at|as|or|not|if|then|solve|value|step|answer|question|each|using|given)\b/i;
 
-// Guard against soft, word-by-word Khmer or English leaking into a "km"
-// field. A Khmer text must carry Khmer script, stay in Khmer, not repeat the
-// English verbatim, not contain an English function word or a run of four or
-// more Latin words, and not be a stub shorter than a real translation.
 export function isHardKhmer(km, en = '') {
   const k = String(km || '').trim();
   const e = String(en || '').trim();
@@ -35,9 +30,6 @@ export function lessonDigest(subject, lessonIds) {
     const picked = lessons.filter((l) => set.has(l.id));
     if (picked.length) lessons = picked;
   }
-  // Every field of every selected lesson goes to the model: chapter, summary,
-  // tips, strategy, sources, errata and each formula with its LaTeX, plain
-  // form, meaning, how-to, variables, practice tiers, source and errata.
   return lessons.map((l) => ({
     id: l.id,
     title: l.title,
@@ -59,13 +51,6 @@ export function lessonDigest(subject, lessonIds) {
       errata: f.errata,
     })),
   }));
-}
-
-function subjectShape(subject) {
-  if (subject === 'math') return '8 multi-stage exercises (about 25 stages) covering the selected lessons; a function/graph stage is welcome.';
-  if (['physics', 'chem', 'bio'].includes(subject)) return '5 connected multi-stage exercises (about 19 stages) covering the selected lessons.';
-  if (subject === 'english') return '6 grammar/writing questions in 2 sections, 12 stages total, at least one stage with 0 points marked "noMark": true for a rule explanation.';
-  return 'one essay question only.';
 }
 
 export async function generatePaperAI(item, style, { seed = 1 } = {}) {
@@ -90,26 +75,27 @@ export async function generatePaperAI(item, style, { seed = 1 } = {}) {
     `Style instructions: ${style.brief} (${style.kmBrief})`,
     `The whole paper must unmistakably follow this style. If an exercise or stage could sit in an ordinary paper, rewrite it so the style is obvious from the question itself, not only from the title.`,
     `Paper structure: ${shape}`,
-    `Selected lessons: ${lessons.length} lesson(s) — ${lessonIds.join(', ')}. The paper must cover the selected lessons below AS A WHOLE: scan every lesson, its chapter, summary, tips, strategy, sources, errata, and each formula with its LaTeX, plain form, meaning, how-to, variables, practice tiers, source and errata. Every selected lesson must be used by at least one exercise or stage, and "coverage" must list every lesson id you actually used. Never repeat the same question, wording or number pattern twice.`,
+    `Selected lessons: ${lessons.length} lesson(s) — ${lessonIds.join(', ')}. Cover every selected lesson carefully using its chapter, summary, tips, strategy, formulas, variables, and tiers. List every used lesson id in "coverage". Never repeat a question or number pattern.`,
     `Total points: ${s.exam.points}. Time: ${s.exam.minutes} minutes. Points across all marked stages must add up to exactly ${s.exam.points}.`,
-    `Originality: this is a fresh, never-repeated request (seed ${seed}, request id ${nonce}). Invent new exercises, new numbers, new contexts and new wording; do not reuse any earlier paper.`,
+    `Originality: fresh request (seed ${seed}, request id ${nonce}). Invent new numbers, contexts, and wording.`,
     isEnglish
-      ? 'For English, write questions in clear English and give the Khmer translations of instructions and answers in formal Khmer.'
-      : 'Mathematics and science prompts: write the question and answer with correct LaTeX in the formula field and clear worked answers in both languages.',
-    isKhmer ? 'The Khmer essay prompt must be a hard, literary Khmer topic (សំណុំប្រធានអត្ថបទ) using formal academic register.' : '',
+      ? 'For English, write crisp academic questions in English and formal Khmer translations in "km".'
+      : 'Mathematics and science prompts: provide exact LaTeX in "formula" and complete worked answers in both languages.',
+    isKhmer ? 'The Khmer essay prompt must be a formal literary Khmer topic (ប្រធានបទអត្ថបទតែងសេចក្តី) using high academic register.' : '',
     KHMER_STYLE,
     BILINGUAL,
     `Selected lessons (full content): ${digest}`,
   ].filter(Boolean).join('\n\n');
 
+  // Use Gemini Latest Flash (fast low thinking first for responsiveness, or medium for deep structure)
   const result = await generateGemini(prompt, {
     json: true,
-    thinkingLevel: 'medium',
-    attemptTimeoutMs: 8000,
-    lastTimeoutMs: 40000,
+    thinkingLevel: 'low',
+    attemptTimeoutMs: 28000,
+    lastTimeoutMs: 32000,
     overallMs: 55000,
     maxOutputTokens: 8192,
-    temperature: 1.0,
+    seed: Number.isInteger(seed) ? seed : undefined,
   });
   if (!result) return null;
   const raw = parseJsonLoose(result.text);
@@ -124,16 +110,12 @@ export async function generatePaperAI(item, style, { seed = 1 } = {}) {
   };
 }
 
-// Returns an {en, km} pair or null. Whenever a "km" text is present but fails
-// the hard-Khmer guard, `issues.soft` is raised so normalizePaper can reject
-// the whole AI paper instead of silently dropping stages.
 function pair(value, requireKhmer = true, issues = null) {
   const fail = (soft = false) => { if (soft && issues) issues.soft += 1; return null; };
   if (value == null) return fail();
   if (typeof value === 'string') {
     const text = value.trim();
     if (!text) return fail();
-    // A bare string is not a bilingual pair; never mirror English into "km".
     return fail(requireKhmer && !KHMER_RE.test(text));
   }
   if (typeof value === 'object') {
@@ -205,7 +187,7 @@ export function normalizePaper(raw, item, style) {
         if (!st) continue;
         const prompt = pair(st.prompt, true, issues);
         if (!prompt) continue;
-        const answer = pair(st.answer, true, issues) || { en: 'See marking notes.', km: 'សូមមើលកំណត់សម្គាល់ពិន្ទុ។' };
+        const answer = pair(st.answer, true, issues) || { en: 'See marking scheme.', km: 'សូមពិនិត្យតារាងអត្រាកំណែពិន្ទុ។' };
         const noMark = st.noMark === true || Number(st.points) === 0;
         stages.push({
           label: String(st.label || `(${String.fromCharCode(97 + stages.length)})`).slice(0, 6),
@@ -229,13 +211,10 @@ export function normalizePaper(raw, item, style) {
       });
     }
     if (exercises.length) {
-      const secTitle = pair(sec.title, true, issues) || { en: 'Written exercises', km: 'លំហាត់សរសេរ' };
+      const secTitle = pair(sec.title, true, issues) || { en: 'Written exercises', km: 'វិញ្ញាសាសរសេរ' };
       sections.push({ title: secTitle, exercises });
     }
   }
-  // Strict hard-Khmer rule: one soft, word-by-word or English-leaking Khmer
-  // text rejects the whole AI paper, so the caller falls back to the local
-  // builder instead of showing a mixed-quality paper.
   if (issues.soft > 0) return null;
   if (!sections.length || markedStages < 4 || exerciseCount < 2) return null;
   let n = 0;

@@ -153,8 +153,8 @@ function solveRLC(raw) {
   const phi = Math.atan2(X, r);
   const steps = [
     { title: { en: 'List the given values', km: 'បញ្ជីតម្លៃដែលដឹង' }, detail: { en: `R = ${r} Ω, L = ${l} H, C = ${c} F, f = ${freq} Hz.`, km: `R = ${r} Ω, L = ${l} H, C = ${c} F, f = ${freq} Hz។` } },
-    { title: { en: 'Inductive and capacitive reactance', km: 'ប្រតិកម្មអាំងឌុចស្យុង និងកុងដង់ស៊័រ' }, detail: { en: `X_L = 2πfL = 2π(${freq})(${l}) = ${round(XL)} Ω; X_C = 1/(2πfC) = ${round(XC)} Ω.`, km: `X_L = 2πfL = ${round(XL)} Ω; X_C = 1/(2πfC) = ${round(XC)} Ω។` } },
-    { title: { en: 'Impedance of the series circuit', km: 'អាំប៉េដង់នៃសៀគ្វីស៊េរី' }, detail: { en: `Z = √(R² + (X_L − X_C)²) = √(${r}² + (${round(X)})²) = ${round(Z)} Ω. Phase angle φ = arctan(X/R) = ${round((phi * 180) / Math.PI)}°.`, km: `Z = √(R² + (X_L − X_C)²) = ${round(Z)} Ω។ ម៉ុំរ៉ូ φ = ${round((phi * 180) / Math.PI)}°។` } },
+    { title: { en: 'Inductive and capacitive reactance', km: 'រេអាក់តង់អាំងឌុចទ័រ និងកុងដង់សាទ័រ' }, detail: { en: `X_L = 2πfL = 2π(${freq})(${l}) = ${round(XL)} Ω; X_C = 1/(2πfC) = ${round(XC)} Ω.`, km: `X_L = 2πfL = ${round(XL)} Ω; X_C = 1/(2πfC) = ${round(XC)} Ω។` } },
+    { title: { en: 'Impedance of the series circuit', km: 'អាំប៉េដង់នៃសៀគ្វីស៊េរី' }, detail: { en: `Z = √(R² + (X_L − X_C)²) = √(${r}² + (${round(X)})²) = ${round(Z)} Ω. Phase angle φ = arctan(X/R) = ${round((phi * 180) / Math.PI)}°.`, km: `Z = √(R² + (X_L − X_C)²) = ${round(Z)} Ω។ មុំផាស φ = ${round((phi * 180) / Math.PI)}°។` } },
     { title: { en: 'Resonant frequency', km: 'ប្រេកង់រេសូណង់' }, detail: { en: `f₀ = 1/(2π√(LC)) = 1/(2π√(${l} × ${c})) = ${round(f0)} Hz ≈ ${round(f0 / 1000)} kHz.`, km: `f₀ = 1/(2π√(LC)) = ${round(f0)} Hz ≈ ${round(f0 / 1000)} kHz។` } },
   ];
   const answer = `Z = ${round(Z)} Ω; f₀ = ${round(f0 / 1000)} kHz (${round(f0)} Hz)`;
@@ -181,13 +181,13 @@ function solveWeakAcid(raw) {
   const pOH = 14 - pH;
   const alpha = h / c;
   const steps = [
-    { title: { en: 'Identify a weak acid in water', km: 'កំណត់អាស៊ីតខ្សោយក្នុងទឹក' }, detail: { en: `Given C = ${c} M and Ka = ${ka} M. Weak acids ionize only partly, so Ka must be used.`, km: `C = ${c} M និង Ka = ${ka} M។ អាស៊ីតខ្សោយបំបែកខ្លះៗ ដូច្នេះប្រើ Ka។` } },
-    { title: { en: 'Write the equilibrium expression', km: 'សរសេរកន្សោមលំនឹង' }, detail: { en: `HA ⇌ H⁺ + A⁻, Ka = [H⁺][A⁻]/[HA] ≈ x²/C.`, km: `HA ⇌ H⁺ + A⁻, Ka = x²/C។` } },
-    { title: { en: 'Solve for the hydrogen ion concentration', km: 'គណនាកំហាប់អ៊ីដ្រូសែន' }, detail: { en: `x = [H⁺] = √(Ka·C) = √(${ka} × ${c}) = ${h.toExponential(3)} M. Degree of ionization α = x/C = ${round(alpha * 100)}%.`, km: `x = √(Ka·C) = ${h.toExponential(3)} M។ α = ${round(alpha * 100)}%។` } },
-    { title: { en: 'Convert to pH', km: 'បម្លែងទៅជា pH' }, detail: { en: `pH = −log[H⁺] = −log(${h.toExponential(3)}) = ${round(pH)}. It is acidic (pH < 7); pOH = ${round(pOH)}.`, km: `pH = −log[H⁺] = ${round(pH)}។ ជាអាស៊ីត (pH < 7)។` } },
+    { title: { en: 'Identify a weak acid in water', km: 'កំណត់អាស៊ីតខ្សោយក្នុងទឹក' }, detail: { en: `Given C = ${c} M and Ka = ${ka} M. Weak acids ionize only partly, so Ka must be used.`, km: `C = ${c} M និង Ka = ${ka} M។ អាស៊ីតខ្សោយបំបែកជាអ៊ីយ៉ុងដោយផ្នែកប៉ុណ្ណោះ ដូច្នេះត្រូវប្រើថេរ Ka។` } },
+    { title: { en: 'Write the equilibrium expression', km: 'សរសេរកន្សោមថេរលំនឹង' }, detail: { en: `HA ⇌ H⁺ + A⁻, Ka = [H⁺][A⁻]/[HA] ≈ x²/C.`, km: `HA ⇌ H⁺ + A⁻, Ka = x²/C។` } },
+    { title: { en: 'Solve for the hydrogen ion concentration', km: 'គណនាកំហាប់អ៊ីយ៉ុងអ៊ីដ្រូសែន' }, detail: { en: `x = [H⁺] = √(Ka·C) = √(${ka} × ${c}) = ${h.toExponential(3)} M. Degree of ionization α = x/C = ${round(alpha * 100)}%.`, km: `x = √(Ka·C) = ${h.toExponential(3)} M។ កម្រិតបំបែក α = ${round(alpha * 100)}%។` } },
+    { title: { en: 'Convert to pH', km: 'គណនាតម្លៃ pH' }, detail: { en: `pH = −log[H⁺] = −log(${h.toExponential(3)}) = ${round(pH)}. It is acidic (pH < 7); pOH = ${round(pOH)}.`, km: `pH = −log[H⁺] = ${round(pH)}។ សូលុយស្យុងមានលក្ខណៈអាស៊ីត (pH < 7)។` } },
   ];
   return {
-    topic: { en: 'Weak acid pH and equilibrium', km: 'pH នៃអាស៊ីតខ្សោយ និងលំនឹង' },
+    topic: { en: 'Weak acid pH and equilibrium', km: 'pH នៃអាស៊ីតខ្សោយ និងលំនឹងគីមី' },
     steps,
     answer: `pH = ${round(pH)}`,
     answerLatex: `[H^+]=\\sqrt{K_a C}=${h.toExponential(3)}\\ \\text{M},\\quad \\mathrm{pH}=${round(pH)}`,
@@ -230,7 +230,7 @@ export function solveExercise(rawInput, subject = 'auto') {
     latexSteps: out.latexSteps || [],
     graph,
     engine: 'local',
-    note: { en: 'Solved by the built-in exact solver. Check the steps before you trust the result.', km: 'ដោះស្រាយដោយម៉ាស៊ីនគណនាជាក់លាក់ដែលមានក្នុងប្រព័ន្ធ។ សូមពិនិត្យជំហានមុនពេលទុកចិត្ត។' },
+    note: { en: 'Solved by the built-in exact solver. Verify every step.', km: 'ដោះស្រាយដោយប្រព័ន្ធគណនាស្វ័យប្រវត្តិ។ សូមផ្ទៀងផ្ទាត់គ្រប់ជំហាន។' },
   };
 }
 
@@ -241,7 +241,7 @@ const FORMULA_LIBRARY = [
     title: { en: 'Ideal gas law', km: 'ច្បាប់ឧស្ម័នឧត្តម' },
     plain: 'PV = nRT',
     latex: 'PV = nRT',
-    meaning: { en: 'The product of pressure and volume equals the amount of gas times the gas constant times absolute temperature.', km: 'បញ្ជូលនៃសម្ពាធ និងមាត្រដ្ឋាន ស្មើនឹងបរិមាណឧស្ម័ន គុណនឹងថេរឧស្ម័ន គុណនឹងសីតុណ្ហភាពដាច់ខាត។' },
+    meaning: { en: 'The product of pressure and volume equals the amount of gas times the gas constant times absolute temperature.', km: 'ផលគុណរវាងសម្ពាធ និងមាឌ ស្មើនឹងចំនួនម៉ូលឧស្ម័ន គុណនឹងថេរឧស្ម័នសកល និងសីតុណ្ហភាពដាច់ខាត។' },
     how: 'Use absolute temperature (K). At STP, 1 mol of gas occupies 22.4 L.',
     vars: [['P', 'Pressure', 'Pa or atm'], ['V', 'Volume', 'm³ or L'], ['n', 'Amount of gas', 'mol'], ['R', 'Gas constant', '8.31 J/(mol·K)'], ['T', 'Absolute temperature', 'K']],
     source: 'Chemistry and Physics curriculum: states of matter.',
@@ -393,15 +393,18 @@ export function evaluateEssay(input, essayType = 'discussion', prompt = '') {
 }
 
 // ---------- Google Gemini provider (server-side keys only) ----------
-const KHMER_STYLE = 'KHMER LANGUAGE RULES: every "km" value must be formal, literary, academic Khmer (Grade 12 level). Translate the meaning, not the English words. Use natural Khmer order, complete clauses and correct technical terms. Never transliterate and never copy the English structure word by word.';
+const KHMER_STYLE = 'KHMER LANGUAGE RULES: every "km" value must be written in HARD, formal, literary, academic Khmer (Grade 12 MoEYS standard). Translate the full meaning naturally, never English words one by one. Use standard Khmer scientific terms (ឧ. សមីការ, ដេរីវេ, អនុវត្តន៍ដេរីវេ, មាឌ, មុំផាស, កំហាប់). Never copy English sentence structure word for word.';
 
 function providerPrompt(task, payload) {
-  const head = `Task: ${task}. ${KHMER_STYLE} Reply with JSON only. Every text field is {"en":"…","km":"…"}. Typeset mathematics with standard LaTeX.\nInput JSON: ${JSON.stringify(payload)}`;
+  const head = `Task: ${task}. ${KHMER_STYLE} Reply with valid JSON only. Every text field is {"en":"…","km":"…"}. Typeset mathematics with standard LaTeX.\nInput JSON: ${JSON.stringify(payload)}`;
   if (task === 'solve_exercise') {
-    return `${head}\nReturn: {"subject":"math|physics|chem|bio|khmer|english","topic":{"en":"…","km":"…"},"steps":[{"title":{"en":"…","km":"…"},"detail":{"en":"…","km":"…"}}],"answer":"final answer in plain text","answerLatex":"LaTeX or null","latexSteps":["LaTeX"],"graph":null}. For a function graph use {"type":"function","expr":"… in x","domain":[a,b],"label":"…"}, otherwise null. Give at least 3 clear steps and a correct answer.`;
+    return `${head}\nReturn: {"subject":"math|physics|chem|bio|khmer|english","topic":{"en":"…","km":"…"},"steps":[{"title":{"en":"…","km":"…"},"detail":{"en":"…","km":"…"}}],"answer":"final answer in plain text","answerLatex":"LaTeX or null","latexSteps":["LaTeX"],"graph":null,"note":{"en":"Solved step-by-step using Gemini Latest Flash. Verify intermediate arithmetic.","km":"ដោះស្រាយជាជំហានដោយ Gemini Latest Flash។ សូមផ្ទៀងផ្ទាត់ការគណនាឡើងវិញ។"}}. For a function graph use {"type":"function","expr":"… in x","domain":[a,b],"label":"…"}, otherwise null. Give 3-6 clear, rigorous Grade 12 BACII steps.`;
   }
   if (task === 'parse_formula') {
-    return `${head}\nReturn: {"title":{"en":"…","km":"…"},"plain":"plain formula text keeping Greek letters like λ","latex":"LaTeX with \\lambda, \\pi, \\Delta as needed","meaning":{"en":"…","km":"…"},"how":"one short usage note","vars":[["symbol","meaning","unit"]],"source":"General curriculum reference"}.`;
+    return `${head}\nReturn: {"title":{"en":"…","km":"…"},"plain":"plain formula text keeping Greek letters like λ","latex":"LaTeX with \\lambda, \\pi, \\Delta as needed","meaning":{"en":"…","km":"…"},"how":{"en":"one short usage note","km":"កំណត់សម្គាល់ការប្រើប្រាស់សង្ខេប"},"vars":[["symbol","meaning","unit"]],"source":"General curriculum reference"}.`;
+  }
+  if (task === 'evaluate_essay') {
+    return `${head}\nEvaluate this Cambodian Grade 12 Khmer Literature essay out of 75 marks (Introduction /20, Body /35, Conclusion /20). Return: {"score":number,"max":75,"breakdown":{"introduction":number,"body":number,"conclusion":number},"strengths":[{"en":"…","km":"…"}],"improvements":[{"en":"…","km":"…"}],"note":{"en":"Evaluated by Gemini Latest Flash against Grade 12 rubric.","km":"វាយតម្លៃដោយ Gemini Latest Flash តាមលក្ខណៈវិនិច្ឆ័យថ្នាក់ទី១២។"}}.`;
   }
   return head;
 }
@@ -409,10 +412,10 @@ function providerPrompt(task, payload) {
 export async function tryProvider(task, payload) {
   const result = await generateGemini(providerPrompt(task, payload), {
     json: true,
-    thinkingLevel: 'medium',
-    attemptTimeoutMs: 8000,
-    lastTimeoutMs: 40000,
-    overallMs: 55000,
+    thinkingLevel: 'low',
+    attemptTimeoutMs: 22000,
+    lastTimeoutMs: 28000,
+    overallMs: 45000,
     maxOutputTokens: 4096,
   });
   if (!result) return null;

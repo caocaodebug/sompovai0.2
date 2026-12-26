@@ -30,7 +30,7 @@ export default function Recovery({ error, warning, onContinue }) {
         <h1 style={{ fontSize: '1.6rem' }}>{title}</h1>
         <p>{kmBody}</p>
         <p>{enBody}</p>
-        {error ? <code className="tiny muted" style={{ wordBreak: 'break-word' }}>{String(error.message || error)}</code> : null}
+        {error ? <code className="tiny muted" style={{ wordBreak: 'break-word' }}>{(() => { try { const parsed = JSON.parse(String(error.message || error)); return parsed.error || String(error.message || error); } catch { return String(error.message || error); } })()}</code> : null}
         <div className="row wrap center" style={{ gap: 10 }}>
           {storageIssue ? (
             <>

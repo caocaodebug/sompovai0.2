@@ -114,25 +114,29 @@ export default function SettingsPanel({ open, onClose, openSignIn }) {
         </section>
 
         <section className="settings-block">
-          <div className="card-title">{tx({ en: 'AI model', km: 'គំរូ AI' })}</div>
+          <div className="card-title">{tx({ en: 'AI model', km: 'គំរូ AI ចម្បង' })}</div>
           {aiHealth ? (
             <div className="col" style={{ gap: 6 }}>
-              <span className="chip coral"><Icon name="sparkles" size="sm" /> {aiHealth.modelLabel || tx({ en: 'Local engine only', km: 'ម៉ាស៊ីនក្នុងប្រព័ន្ធប៉ុណ្ណោះ' })}</span>
-              {aiHealth.models?.length ? <span className="tiny muted">{aiHealth.models.join(' → ')} · Medium · 2 keys</span> : null}
-              {aiHealth.engine?.startsWith('gemini') ? <span className="tiny muted">{tx({ en: 'Each key is tried in order. If both run out, the next lower Flash model is used at Medium thinking.', km: 'សោទី១ ត្រូវសាកមុនសោទី២។ បើអស់ទាំងពីរ ប្រើម៉ូដែល Flash បន្ទាប់ចុះមួយកម្រិត ក្នុងកម្រិតគិត Medium។' })}</span> : null}
+              <span className="chip coral"><Icon name="sparkles" size="sm" /> {aiHealth.modelLabel || tx({ en: 'Local engine only', km: 'ម៉ាស៊ីនគណនាក្នុងប្រព័ន្ធ' })}</span>
+              {aiHealth.models?.length ? <span className="tiny muted">{aiHealth.models.join(' → ')} · {tx({ en: 'Low thinking · Fast', km: 'គិតលឿន · រហ័ស' })}</span> : null}
+              {aiHealth.engine?.startsWith('gemini') ? <span className="tiny muted">{tx({ en: 'Powered by Gemini Latest Flash (Fast) for AI Exercise Helper, Mock Exam Generation, and Essay Grading.', km: 'ដំណើរការដោយ Gemini Latest Flash (រហ័ស) សម្រាប់ជំនួយលំហាត់ ការបង្កើតវិញ្ញាសាប្រឡង និងការវាយតម្លៃអត្ថបទ។' })}</span> : null}
             </div>
           ) : <span className="tiny muted">{t('common.loading')}</span>}
         </section>
 
         <section className="settings-block">
           <div className="card-title">{t('settings.account')}</div>
-          <p className="small">{state.syncUser ? `${t('settings.signedInAs')} ${state.syncUser}` : t('settings.guest')}</p>
+          <p className="small">
+            {state.syncUser
+              ? `${t('settings.signedInAs')} ${state.syncUser.displayName || state.syncUser.email || state.syncUser}`
+              : t('settings.guest')}
+          </p>
           <p className="tiny muted">{t('settings.syncNote')}</p>
           <div className="row wrap">
             {state.syncUser ? (
-              <button className="btn btn-sm" onClick={() => dispatch({ type: 'patch', payload: { syncUser: null } })}>{t('settings.signOut')}</button>
+              <button className="btn btn-sm" onClick={openSignIn}><Icon name="user" size="sm" /> {t('settings.manageAccount')}</button>
             ) : (
-              <button className="btn btn-sm" onClick={openSignIn}><Icon name="user" size="sm" /> {t('settings.signIn')}</button>
+              <button className="btn btn-sm btn-primary" onClick={openSignIn}><Icon name="user" size="sm" /> {t('signIn.googleBtn')}</button>
             )}
             <span className="chip"><Icon name="globe" size="sm" /> {lang === 'km' ? 'ខ្មែរ' : 'English'}</span>
           </div>

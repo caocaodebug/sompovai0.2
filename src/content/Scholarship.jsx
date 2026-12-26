@@ -62,9 +62,9 @@ const REGION_LABEL = {
 };
 
 const MILESTONES = [
-  { year: '2026', title: { en: 'BACII preparation', km: 'ការត្រៀម BACII' }, body: { en: 'Finish the 34-lesson core, sit the weekly mock papers and protect your attendance streak.', km: 'បញ្ចប់មេរៀនស្នើម ៣៤ ធ្វើវិញ្ញាសាសាកល្បងប្រចាំសប្តាហ៍ និងរក្សាវត្តមានជាប់គ្នា។' } },
-  { year: '2027', title: { en: 'Language testing', km: 'ការប្រឡងភាសា' }, body: { en: 'Book IELTS, TOPIK, HSK or JLPT when your target band is stable in practice tests.', km: 'កក់ IELTS, TOPIK, HSK ឬ JLPT ពេលលទ្ធផលសាកល្បងរបស់អ្នកមាំ។' } },
-  { year: '2027', title: { en: 'Personal statement drafting', km: 'ការសរសេរសេចក្តីសម្តែងផ្ទាល់ខ្លួន' }, body: { en: 'Draft, ask a teacher to review, and rewrite. Use the six-step guide in the Preparation hub.', km: 'សរសេរ សុំគ្រូពិនិត្យ រួចសរសេរឡើងវិញ។ ប្រើមគ្គុទ្ទេសក៍ប្រាំមួយជំហានក្នុងផ្នែករៀបចំ។' } },
+  { year: '2026', title: { en: 'BACII preparation', km: 'ការត្រៀមប្រឡងបាក់ឌុប (BACII)' }, body: { en: 'Finish the 34-lesson core, sit weekly mock papers, and protect your study attendance streak.', km: 'បញ្ចប់មេរៀនស្នូលទាំង ៣៤ អនុវត្តវិញ្ញាសាសាកល្បងប្រចាំសប្តាហ៍ និងរក្សាវត្តមានសិក្សាជាប់គ្នា។' } },
+  { year: '2027', title: { en: 'Language testing', km: 'ការប្រឡងតេស្តភាសាបរទេស' }, body: { en: 'Book IELTS, TOPIK, HSK, or JLPT once your practice scores are consistently at your target band.', km: 'ចុះឈ្មោះប្រឡង IELTS, TOPIK, HSK ឬ JLPT នៅពេលពិន្ទុហ្វឹកហាត់របស់អ្នកស្ថិតក្នុងកម្រិតគោលដៅជាប្រចាំ។' } },
+  { year: '2027', title: { en: 'Personal statement drafting', km: 'ការព្រាងអត្ថបទណែនាំខ្លួន' }, body: { en: 'Draft, ask a teacher to review, and rewrite. Use the six-step guide in the Preparation hub.', km: 'សរសេរសេចក្តីព្រាង សុំគ្រូពិនិត្យកែតម្រូវ រួចកែសម្រួលឡើងវិញតាមមគ្គុទ្ទេសក៍ប្រាំមួយជំហានក្នុងផ្នែករៀបចំ។' } },
   { year: '2027', title: { en: 'Submission window', km: 'រយៈពេលដាក់ពាក្យ' }, body: { en: 'Track each programme in the application board and submit before the official deadline.', km: 'តាមដានកម្មវិធីនីមួយៗក្នុងក្តារតាមដាន ហើយដាក់ពាក្យមុនផុតកំណត់ផ្លូវការ។' } },
   { year: '2027', title: { en: 'Interviews', km: 'សម្ភាសន៍' }, body: { en: 'Practise the four flip-card questions until your answers are clear and honest.', km: 'ហាត់សំណួរកាតបង្វិលបួន រហូតដល់ចម្លើយច្បាស់ និងស្មោះត្រង់។' } },
   { year: '2028', title: { en: 'Offer and departure', km: 'ការផ្តល់ជូន និងការចេញដំណើរ' }, body: { en: 'Accept the offer, prepare documents and visa, and plan your travel and arrival.', km: 'ទទួលយកការផ្តល់ជូន រៀបចំឯកសារ និងទិដ្ឋាការ ហើយរៀបចំដំណើរ។' } },
@@ -76,7 +76,7 @@ const STATEMENT_STEPS = [
   { title: { en: 'Connect to the programme', km: 'ភ្ជាប់ទៅកម្មវិធី' }, body: { en: 'Name one course or professor and say why it fits your plan.', km: 'បញ្ជាក់វគ្គសិក្សា ឬសាស្ត្រាចារ្យម្នាក់ ហើយពន្យល់ថាហេតុអ្វីស្របនឹងផែនការរបស់អ្នក។' } },
   { title: { en: 'Draft in plain words', km: 'សរសេរជាពាក្យងាយ' }, body: { en: 'Write a first draft without looking at samples. Short sentences are stronger.', km: 'សរសេរសេចក្តីព្រាងដំបូងដោយមិនមើលគំរូ។ ប្រយោគខ្លីៗខ្លាំងជាង។' } },
   { title: { en: 'Ask for a hard review', km: 'សុំការពិនិត្យតឹងរ៉ឹង' }, body: { en: 'Give it to a teacher or mentor and ask: which sentence would you cut?', km: 'ឱ្យគ្រូ ឬអ្នកណែនាំអាន ហើយសួរថា៖ តើប្រយោគណាដែលគួរកាត់ចោល?' } },
-  { title: { en: 'Proofread and sign', km: 'ពិនិត្យ និងចុះហត្ថលេខា' }, body: { en: 'Read aloud, check names and dates, and keep the final file in the Trecker board.', km: 'អានឱ្យឮ ពិនិត្យឈ្មោះ និងកាលបរិច្ឆេទ រួចរក្សាឯកសារចុងក្រោយក្នុងក្តារតាមដាន។' } },
+  { title: { en: 'Proofread and sign', km: 'ពិនិត្យអក្ខរាវិរុទ្ធ និងផ្ទៀងផ្ទាត់ចុងក្រោយ' }, body: { en: 'Read aloud, check names and dates, and keep the final file in the Tracker board.', km: 'អានផ្ទៀងផ្ទាត់ឱ្យឮ ត្រួតពិនិត្យឈ្មោះ និងកាលបរិច្ឆេទ រួចរក្សាទុកឯកសារចុងក្រោយក្នុងក្តារតាមដាន។' } },
 ];
 
 const INTERVIEW = [

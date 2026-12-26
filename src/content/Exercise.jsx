@@ -163,7 +163,7 @@ export default function Exercise({ params = {} }) {
       if (!silent) toast(tx({ en: 'Solved. Check each step.', km: 'ដោះស្រាយរួច។ ពិនិត្យជំហាននីមួយៗ។' }));
     } catch (e) {
       if (e.code === 'NO_SOLVER') setErr(t('ex.noSolver'));
-      else if (e.code === 'RATE_LIMITED') setErr(tx({ en: 'Too many requests. Wait a minute and try again.', km: 'ស្នើច្រើនពេក។ រង្វាយមួយនាទី រួចព្យាយាមម្តងទៀត។' }));
+      else if (e.code === 'RATE_LIMITED') setErr(tx({ en: 'Too many requests. Wait a minute and try again.', km: 'ការស្នើសុំលើសកម្រិតបណ្តោះអាសន្ន។ សូមរង់ចាំមួយនាទី រួចព្យាយាមម្តងទៀត។' }));
       else setErr(t('ex.error'));
     } finally { setLoading(false); }
   };
@@ -219,7 +219,7 @@ export default function Exercise({ params = {} }) {
               ))}
             </div>
           </div>
-          <p className="tiny muted mt-3">{tx({ en: 'Known formula problems use the built-in exact solver. Open-ended problems use the server-side AI model. No API key is in this browser.', km: 'លំហាត់ដែលត្រូវនឹងរូបមន្តស្គាល់ប្រើម៉ាស៊ីនគណនាជាក់លាក់ក្នុងប្រព័ន្ធ។ លំហាត់ទូទៅប្រើគំរូ AI នៅលើម៉ាស៊ីនមេ។ គ្មានសោ API នៅក្នុងកម្មវិធីរុករកនេះទេ។' })}</p>
+          <p className="tiny muted mt-3">{tx({ en: 'Powered primarily by Gemini Latest Flash (Fast) on the server, with the built-in exact symbolic solver as an instant backup. No API key is exposed in the browser.', km: 'ដំណើរការជាចម្បងដោយម៉ូដែល Gemini Latest Flash (Fast) នៅលើម៉ាស៊ីនមេ រួមជាមួយម៉ាស៊ីនគណនាជាក់លាក់បម្រុងទុកក្នុងប្រព័ន្ធ។ គ្មានសោ API នៅក្នុងកម្មវិធីរុករកឡើយ។' })}</p>
         </section>
 
         <section className="card" aria-live="polite">

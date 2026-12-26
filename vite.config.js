@@ -15,11 +15,14 @@ function apiPlugin() {
   };
 }
 
-const previewHost = process.env.PREVIEW_HOST || process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS;
-
 export default defineConfig({
   plugins: [react(), apiPlugin()],
-  server: { host: '0.0.0.0', port: 3000, ...(previewHost ? { allowedHosts: [previewHost] } : {}) },
-  preview: { host: '0.0.0.0', port: 3000 },
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+    hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+  },
+  preview: { host: '0.0.0.0', port: 3000, allowedHosts: true },
   build: { outDir: 'dist', sourcemap: false },
 });
