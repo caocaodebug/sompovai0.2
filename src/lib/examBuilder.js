@@ -1,5 +1,6 @@
-// Builds written MoEYS-format mock papers from the curriculum seed pack.
-// Used only on the server side (imported by server/api.mjs).
+// Builds written MoEYS-format mock papers across all 8 rotating exam styles
+// covering every selected lesson with inline KaTeX math formatting.
+// Used on the server side (imported by server/api.mjs).
 import { LESSONS, subjectById } from './curriculum.js';
 
 function rng(seed) {
@@ -12,39 +13,123 @@ function rng(seed) {
   };
 }
 
-function pickFormulas(subject, lessonIds, rand) {
+function selectedLessons(subject, lessonIds) {
   let lessons = LESSONS.filter((l) => l.subject === subject);
   if (Array.isArray(lessonIds) && lessonIds.length) {
     const set = new Set(lessonIds);
     const filtered = lessons.filter((l) => set.has(l.id));
     if (filtered.length) lessons = filtered;
   }
-  const formulas = lessons.flatMap((l) => l.formulas.map((f) => ({ ...f, lessonTitle: l.title, lessonId: l.id })));
-  return formulas.length ? formulas : [{ id: 'fallback', title: { en: 'Core skills', km: 'ជំនាញមូលដ្ឋាន' }, plain: '', expr: '', tiers: [], lessonTitle: { en: '', km: '' } }];
+  return lessons;
+}
+
+// Round-robin across selected lessons so every chosen lesson appears in the paper.
+function pickFormulas(subject, lessonIds, rand) {
+  const lessons = selectedLessons(subject, lessonIds);
+  const buckets = lessons.map((l) => {
+    const list = l.formulas.map((f) => ({ ...f, lessonTitle: l.title, lessonId: l.id }));
+    return list.sort(() => rand() - 0.5);
+  }).filter((b) => b.length > 0);
+  const out = [];
+  let depth = 0;
+  while (buckets.some((b) => depth < b.length)) {
+    const round = [];
+    for (const b of buckets) {
+      if (depth < b.length) round.push(b[depth]);
+    }
+    round.sort(() => rand() - 0.5);
+    out.push(...round);
+    depth += 1;
+  }
+  return out.length ? out : [{ id: 'fallback', title: { en: 'Core skills', km: 'ជំនាញមូលដ្ឋាន' }, plain: '', expr: '', tiers: [], lessonTitle: { en: '', km: '' } }];
 }
 
 const STAGE_LABELS = ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)'];
 
-function makeStages(formula, tier, state, count, totalPoints) {
+const STYLE_INTROS = {
+  standard: null,
+  applied: {
+    en: 'Real-life application context: Model the physical or practical measurement in Cambodia using this formula and interpret the numerical answer with units.',
+    km: 'បរិបទអនុវត្តជាក់ស្តែង៖ ចូរបង្កើតគំរូគណនាសម្រាប់ស្ថានភាពជាក់ស្តែងដោយប្រើរូបមន្តនេះ ព្រមទាំងបកស្រាយលទ្ធផលជាមួយខ្នាតឱ្យបានច្បាស់លាស់។',
+  },
+  proof: {
+    en: 'Proof focus: Derive or justify the formula step by step before computing any numerical value.',
+    km: 'ការស្រាយបញ្ជាក់៖ ចូរទាញយក និងបញ្ជាក់ហេតុផលនៃរូបមន្តមុននឹងធ្វើការគណនាតម្លៃលេខ។',
+  },
+  spiral: {
+    en: 'Integrated skill check: Identify the appropriate theorem independently and combine intermediate results.',
+    km: 'លំហាត់ចម្រុះ៖ ចូរកំណត់ទ្រឹស្តីបទដែលសមស្របដោយខ្លួនឯង រួចផ្សំលទ្ធផលតាមដំណាក់កាល។',
+  },
+  data: {
+    en: 'Data analysis: Extract all required parameters cleanly from the given relation and describe the trend.',
+    km: 'ការវិភាគទិន្នន័យ៖ ចូរទាញយកប៉ារ៉ាម៉ែត្រចាំបាច់ពីទំនាក់ទំនងដែលប្រាប់ ព្រមទាំងវិភាគទំនោរប្រែប្រួល។',
+  },
+  debug: {
+    en: 'Error analysis: Suppose a student forgot a sign, factor, or domain constraint while solving. Identify the mistake, correct it, and compute the valid result.',
+    km: 'ការវិភាគកំហុស៖ ឧបមាថាសិស្សម្នាក់ភ្លេចសញ្ញា មេគុណ ឬលក្ខខណ្ឌកំណត់ក្នុងពេលគណនា។ ចូរចង្អុលបង្ហាញកំហុស កែតម្រូវ និងគណនាចម្លើយត្រឹមត្រូវ។',
+  },
+  reverse: {
+    en: 'Reverse reasoning: Starting from the target answer, work backward to determine the missing input condition and verify by substitution.',
+    km: 'ការគិតបញ្ច្រាស៖ ផ្តើមពីលទ្ធផលគោលដៅ ចូរគណនាត្រឡប់ក្រោយដើម្បីរកទិន្នន័យដែលខ្វះ និងផ្ទៀងផ្ទាត់ដោយជំនួសតម្លៃវិញ។',
+  },
+  olympiad: {
+    en: 'Challenge synthesis: Combine this relation with an auxiliary constraint and examine limiting or extremal cases.',
+    km: 'សំយោគកម្រិតខ្ពស់៖ ចូរផ្សំទំនាក់ទំនងនេះជាមួយលក្ខខណ្ឌបន្ថែម ហើយវិភាគករណីបរមា ឬដែនកំណត់។',
+  },
+};
+
+function makeStages(formula, tier, count, styleId = 'standard') {
   const t = formula.tiers.find((x) => x.tier === tier) || formula.tiers[0];
-  const base = totalPoints / count;
+  const fTex = formula.expr ? `$${formula.expr}$` : (formula.plain || '');
+  const styleIntro = STYLE_INTROS[styleId];
   const stages = [];
   for (let i = 0; i < count; i++) {
-    const pts = i === count - 1 ? totalPoints - Math.round(base) * (count - 1) : Math.round(base);
-    const prompt = i === 0
-      ? (t ? t.q : { en: 'Apply the formula above to solve the stated problem.', km: 'ចូរអនុវត្តរូបមន្តខាងលើដើម្បីដោះស្រាយលំហាត់នេះ។' })
-      : i === 1
-        ? { en: 'Show every algebraic or physical derivation step clearly for the previous result and state the governing rule.', km: 'ចូរបង្ហាញជំហានគណនានីមួយៗឱ្យបានក្បោះក្បាយសម្រាប់លទ្ធផលខាងលើ ព្រមទាំងបញ្ជាក់វិធានឬទ្រឹស្តីបទដែលបានប្រើប្រាស់។' }
-        : i === 2
-          ? { en: 'Verify the solution, justify its mathematical or physical validity, and state exact form or SI units.', km: 'ចូរផ្ទៀងផ្ទាត់ចម្លើយរបស់អ្នក ពន្យល់ពីភាពត្រឹមត្រូវតាមលក្ខខណ្ឌកំណត់ និងបញ្ជាក់ទម្រង់ជាក់លាក់ ឬខ្នាតអន្តរជាតិឱ្យបានច្បាស់លាស់។' }
-          : { en: 'Extend the analysis: identify one exam-level boundary condition where this standard method ceases to apply and justify rigorously.', km: 'ពង្រីកការវិភាគ៖ ចូរបញ្ជាក់លក្ខខណ្ឌពិសេសកម្រិតប្រឡងបាក់ឌុបមួយករណី ដែលវិធីសាស្ត្រខាងលើពុំអាចអនុវត្តបាន ព្រមទាំងផ្តល់ហេតុផលបញ្ជាក់ឱ្យបានម៉ឺងម៉ាត់។' };
+    let prompt;
+    if (i === 0) {
+      const baseEn = t ? t.q.en : `Apply ${fTex} to solve the stated problem.`;
+      const baseKm = t ? t.q.km : `ចូរអនុវត្តរូបមន្ត ${fTex} ដើម្បីដោះស្រាយលំហាត់នេះ។`;
+      prompt = styleIntro
+        ? { en: `${styleIntro.en} ${baseEn}`, km: `${styleIntro.km} ${baseKm}` }
+        : { en: baseEn, km: baseKm };
+    } else if (i === 1) {
+      if (styleId === 'debug') {
+        prompt = {
+          en: `Check the sign, domain constraint, and units used in ${fTex} for stage (a), and explain how skipping that check causes an incorrect result.`,
+          km: `ចូរផ្ទៀងផ្ទាត់សញ្ញា លក្ខខណ្ឌកំណត់ និងខ្នាតក្នុងរូបមន្ត ${fTex} សម្រាប់ផ្នែក (a) ព្រមទាំងពន្យល់ពីកំហុសដែលកើតឡើងប្រសិនបើភ្លេចពិនិត្យលក្ខខណ្ឌទាំងនោះ។`,
+        };
+      } else if (styleId === 'reverse') {
+        prompt = {
+          en: `Using the answer obtained in stage (a), work backward to express the primary parameter in terms of the final quantity and verify by direct substitution.`,
+          km: `ដោយប្រើលទ្ធផលពីផ្នែក (a) ចូរគណនាបញ្ច្រាសដើម្បីទាញរកប៉ារ៉ាម៉ែត្រដើមធៀបនឹងតម្លៃចុងក្រោយ ព្រមទាំងផ្ទៀងផ្ទាត់ដោយការជំនួសវិញ។`,
+        };
+      } else {
+        prompt = {
+          en: `Show every algebraic or physical derivation step clearly using ${fTex} and state the governing rule.`,
+          km: `ចូរបង្ហាញជំហានគណនានីមួយៗឱ្យបានក្បោះក្បាយដោយប្រើ ${fTex} ព្រមទាំងបញ្ជាក់វិធានឬទ្រឹស្តីបទដែលបានប្រើប្រាស់។`,
+        };
+      }
+    } else if (i === 2) {
+      prompt = {
+        en: 'Verify the solution against all boundary or domain conditions, and state the final result in exact form or standard SI units.',
+        km: 'ចូរផ្ទៀងផ្ទាត់ចម្លើយរបស់អ្នកជាមួយលក្ខខណ្ឌកំណត់ទាំងអស់ និងសរសេរលទ្ធផលចុងក្រោយជាទម្រង់ជាក់លាក់ ឬខ្នាតអន្តរជាតិ SI។',
+      };
+    } else {
+      prompt = {
+        en: 'Extend the analysis: identify one BACII exam boundary case or parameter variation and explain rigorously how the system behaves.',
+        km: 'ពង្រីកការវិភាគ៖ ចូរសិក្សាករណីពិសេសកម្រិតប្រឡងបាក់ឌុបមួយករណី ឬបម្រែបម្រួលប៉ារ៉ាម៉ែត្រ ហើយពន្យល់អំពីឥទ្ធិពលលើលទ្ធផលឱ្យបានម៉ឺងម៉ាត់។',
+      };
+    }
+
     stages.push({
       label: STAGE_LABELS[i] || `(${i + 1})`,
       prompt,
-      points: Math.max(1, pts),
+      points: 1,
       answer: i === 0
         ? (t ? t.a : { en: 'Refer to the official marking scheme.', km: 'សូមពិនិត្យតារាងអត្រាកំណែពិន្ទុ។' })
-        : { en: 'Verify against stage (a) using the stated theorem and boundary conditions.', km: 'សូមផ្ទៀងផ្ទាត់ជាមួយលទ្ធផលនៃផ្នែក (a) ដោយអនុលោមតាមទ្រឹស្តីបទ និងលក្ខខណ្ឌកំណត់។' },
+        : {
+          en: `Derived from stage (a) via ${fTex}: verify signs, boundary conditions, and SI units.`,
+          km: `ទាញចេញពីផ្នែក (a) តាមរយៈ ${fTex}៖ ផ្ទៀងផ្ទាត់សញ្ញា លក្ខខណ្ឌកំណត់ និងខ្នាត SI ឱ្យបានត្រឹមត្រូវ។`,
+        },
     });
   }
   return stages;
@@ -58,19 +143,8 @@ function distribute(total, parts) {
   return out;
 }
 
-function buildExercises(subject, lessonIds, spec, rand) {
-  // spec: array of {tier, stages, exercises}
-  const pool = pickFormulas(subject, lessonIds, rand);
-  const exercises = [];
-  let n = 0;
-  const weights = spec.flatMap((s) => Array(s.exercises).fill({ tier: s.tier, stages: s.stages }));
-  // points: per subject totals handled in caller through a proportional split
-  return { weights, pool, exercises, next: () => ++n };
-}
-
-function mathPaper(lessonIds, rand) {
+function mathPaper(lessonIds, rand, style) {
   const pool = pickFormulas('math', lessonIds, rand);
-  const shuffled = [...pool].sort(() => rand() - 0.5);
   const plan = [
     ...Array(2).fill({ tier: 1, stages: 2 }),
     ...Array(3).fill({ tier: 2, stages: 3 }),
@@ -80,35 +154,49 @@ function mathPaper(lessonIds, rand) {
   const points = distribute(125, totalStages);
   let pi = 0;
   const exercises = plan.map((p, idx) => {
-    const f = shuffled[idx % shuffled.length];
-    const stages = makeStages(f, p.tier, `Exercise ${idx + 1}`, p.stages, 0).map((st) => ({ ...st, points: points[pi++] }));
+    const f = pool[idx % pool.length];
+    const stages = makeStages(f, p.tier, p.stages, style?.id || 'standard').map((st) => ({ ...st, points: points[pi++] }));
     return {
       n: idx + 1,
       title: { en: `${f.lessonTitle?.en || 'Mathematics'}: ${f.title.en}`, km: `${f.lessonTitle?.km || 'គណិតវិទ្យា'}៖ ${f.title.km}` },
-      formula: f.expr, plain: f.plain, difficulty: p.tier === 1 ? 'easy' : p.tier === 2 ? 'medium' : 'hard',
+      formula: f.expr,
+      plain: f.plain,
+      difficulty: p.tier === 1 ? 'easy' : p.tier === 2 ? 'medium' : 'hard',
       stages,
       graphItem: idx === 5 || idx === 7,
     };
   });
-  return { sections: [{ title: { en: 'Eight multi-stage exercises', km: 'លំហាត់ច្រើនដំណាក់កាល ចំនួនប្រាំបី' }, exercises }] };
+  return {
+    paperTitle: style?.name || null,
+    sections: [{ title: { en: 'Eight multi-stage exercises', km: 'លំហាត់ច្រើនដំណាក់កាល ចំនួនប្រាំបី' }, exercises }],
+  };
 }
 
-function sciencePaper(subject, lessonIds, rand) {
+function sciencePaper(subject, lessonIds, rand, style) {
   const pool = pickFormulas(subject, lessonIds, rand);
-  const shuffled = [...pool].sort(() => rand() - 0.5);
   const plan = [{ tier: 1, stages: 3 }, { tier: 2, stages: 3 }, { tier: 2, stages: 4 }, { tier: 3, stages: 4 }, { tier: 3, stages: 5 }];
   const totalStages = plan.reduce((s, p) => s + p.stages, 0);
   const points = distribute(75, totalStages);
   let pi = 0;
   const exercises = plan.map((p, idx) => {
-    const f = shuffled[idx % shuffled.length];
-    const stages = makeStages(f, p.tier, `Exercise ${idx + 1}`, p.stages, 0).map((st) => ({ ...st, points: points[pi++] }));
-    return { n: idx + 1, title: { en: f.title.en, km: f.title.km }, formula: f.expr, plain: f.plain, difficulty: p.tier === 1 ? 'easy' : p.tier === 2 ? 'medium' : 'hard', stages };
+    const f = pool[idx % pool.length];
+    const stages = makeStages(f, p.tier, p.stages, style?.id || 'standard').map((st) => ({ ...st, points: points[pi++] }));
+    return {
+      n: idx + 1,
+      title: { en: `${f.lessonTitle?.en ? `${f.lessonTitle.en}: ` : ''}${f.title.en}`, km: `${f.lessonTitle?.km ? `${f.lessonTitle.km}៖ ` : ''}${f.title.km}` },
+      formula: f.expr,
+      plain: f.plain,
+      difficulty: p.tier === 1 ? 'easy' : p.tier === 2 ? 'medium' : 'hard',
+      stages,
+    };
   });
-  return { sections: [{ title: { en: 'Five connected multi-stage exercises', km: 'លំហាត់ភ្ជាប់ច្រើនដំណាក់កាល ចំនួនប្រាំ' }, exercises }] };
+  return {
+    paperTitle: style?.name || null,
+    sections: [{ title: { en: 'Five connected multi-stage exercises', km: 'លំហាត់ភ្ជាប់ច្រើនដំណាក់កាល ចំនួនប្រាំ' }, exercises }],
+  };
 }
 
-function englishPaper(rand) {
+function englishPaper(style) {
   const qa = [
     [
       { en: 'Choose the correct tense: She ___ (study) here since 2022.', km: 'ចូរបំពេញកាលកិរិយាសព្ទឱ្យបានត្រឹមត្រូវ៖ She ___ (study) here since 2022។' },
@@ -160,6 +248,7 @@ function englishPaper(rand) {
     ],
   }));
   return {
+    paperTitle: style?.name || null,
     sections: [
       { title: { en: 'Section A: Double-stage questions (20 points)', km: 'ផ្នែក A៖ សំណួរពីរដំណាក់កាល (២០ ពិន្ទុ)' }, exercises: first },
       { title: { en: 'Section B: Multi-stage exercises (30 points)', km: 'ផ្នែក B៖ លំហាត់ច្រើនដំណាក់កាល (៣០ ពិន្ទុ)' }, exercises: second },
@@ -167,33 +256,45 @@ function englishPaper(rand) {
   };
 }
 
-function khmerPaper(essayType) {
+function khmerPaper(essayType, lessonIds, rand, style) {
+  const lessons = selectedLessons('khmer', lessonIds);
+  const picked = lessons[Math.floor(rand() * lessons.length)] || lessons[0];
+  const refWork = picked ? `${picked.title.km} (${picked.title.en})` : 'ស្នាដៃអក្សរសិល្ប៍ខ្មែរថ្នាក់ទី១២';
   const prompt = essayType === 'explanatory'
-    ? { en: 'Write an explanatory essay on a topic from the Khmer Literature curriculum assigned by your teacher. Explain the causes and effects in a clear step-by-step structure.', km: 'សរសេរអត្ថបទពន្យល់លើប្រធានមួយក្នុងកម្មវិធីអក្សរសាស្ត្រខ្មែរដែលគ្រូផ្តល់ឱ្យ។ ពន្យល់មូលហេតុ និងផលប៉ះពាល់តាមលំដាប់ច្បាស់លាស់។' }
-    : { en: 'Write a discussion essay on a topic from the Khmer Literature curriculum assigned by your teacher. Present at least two sides of the argument with examples from the core works.', km: 'សរសេរអត្ថបទពិភាក្សាលើប្រធានមួយក្នុងកម្មវិធីអក្សរសាស្ត្រខ្មែរដែលគ្រូផ្តល់ឱ្យ។ បង្ហាញយោបល់យ៉ាងតិចពីរផ្នែក ជាមួយឧទាហរណ៍ពីស្នាដៃសំខាន់ៗ។' };
+    ? {
+      en: `Write an explanatory essay (ប្រធានបទពន្យល់) grounded in "${picked?.title?.en || 'Khmer Literature'}": explain the literary causes, social values, and artistic structure in an introduction ($20\\ \\text{pts}$), body ($35\\ \\text{pts}$), and conclusion ($20\\ \\text{pts}$).`,
+      km: `ប្រធានបទពន្យល់ (${picked?.title?.km || 'អក្សរសាស្ត្រខ្មែរ'})៖ ចូរពន្យល់អំពីតម្លៃអប់រំ ខ្លឹមសារសង្គម និងសិល្ប៍វិធីតែងនិពន្ធក្នុងកម្មវិធីសិក្សា «${refWork}» ដោយរៀបចំតាមលំដាប់ សេចក្តីផ្តើម ($20$ ពិន្ទុ) តួសេចក្តី ($35$ ពិន្ទុ) និងសេចក្តីបញ្ចប់ ($20$ ពិន្ទុ) ឱ្យបានក្បោះក្បាយ។`,
+    }
+    : {
+      en: `Write a discussion essay (ប្រធានបទពិភាក្សា) related to "${picked?.title?.en || 'Khmer Literature'}": examine contrasting viewpoints ("Thesis — Antithesis — Synthesis") with concrete literary evidence ($20 + 35 + 20 = 75\\ \\text{pts}$).`,
+      km: `ប្រធានបទពិភាក្សា (${picked?.title?.km || 'អក្សរសាស្ត្រខ្មែរ'})៖ មតិមួយពោលថាអក្សរសិល្ប៍គឺជាកញ្ចក់ឆ្លុះបញ្ចាំងតថភាពសង្គម រីឯមតិមួយទៀតយល់ថាជាសិល្ប៍វិធីអប់រំចរិយាធម៌មនុស្ស។ ចូរពិភាក្សាដោយផ្អែកលើស្នាដៃ «${refWork}» តាមក្បួន ស្រប — ផ្ទុយ — សំយោគ ($20 + 35 + 20 = 75$ ពិន្ទុ)។`,
+    };
   return {
+    paperTitle: style?.name || null,
     essay: { type: essayType, prompt, points: 75, minutes: 80 },
     sections: [],
   };
 }
 
-export function buildPaper(queue, seed = 1) {
+export function buildPaper(queue, seed = 1, styles = []) {
   const rand = rng(seed * 7919 + 17);
-  return queue.map((item) => {
+  return queue.map((item, idx) => {
     const subjectId = item.subject;
     const s = subjectById(subjectId);
     if (!s) throw new Error('BAD_SUBJECT');
     const lessonIds = Array.isArray(item.lessons) ? item.lessons.filter((id) => typeof id === 'string').slice(0, 12) : [];
+    const style = styles[idx] || null;
     let body;
-    if (subjectId === 'math') body = mathPaper(lessonIds, rand);
-    else if (['physics', 'chem', 'bio'].includes(subjectId)) body = sciencePaper(subjectId, lessonIds, rand);
-    else if (subjectId === 'khmer') body = khmerPaper(item.essayType === 'explanatory' ? 'explanatory' : 'discussion');
-    else body = englishPaper(rand);
+    if (subjectId === 'math') body = mathPaper(lessonIds, rand, style);
+    else if (['physics', 'chem', 'bio'].includes(subjectId)) body = sciencePaper(subjectId, lessonIds, rand, style);
+    else if (subjectId === 'khmer') body = khmerPaper(item.essayType === 'explanatory' ? 'explanatory' : 'discussion', lessonIds, rand, style);
+    else body = englishPaper(style);
     return {
       subject: subjectId,
       title: s.name,
       points: s.exam.points,
       minutes: s.exam.minutes,
+      ...(style ? { style } : {}),
       ...body,
     };
   });

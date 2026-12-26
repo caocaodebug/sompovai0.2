@@ -181,6 +181,92 @@ async function youtubeSearch({ query, subject, lessonId, keyword, part }) {
   }
 }
 
+async function youtubePublicSearch({ query, subject, lessonId, keyword, part }) {
+  const cacheKey = JSON.stringify({ kind: 'yt-pub', q: (query || '').toLowerCase(), subject, lessonId, keyword, part });
+  const hit = VIDEO_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.videos;
+
+  const subjectObj = subject && subject !== 'auto' ? subjectById(subject) : null;
+  const lessonObj = lessonId ? lessonById(lessonId) : null;
+  const formulaObj = lessonObj && part > 0 ? lessonObj.formulas[part - 1] : null;
+  const searchTerms = [
+    query,
+    lessonObj ? lessonObj.title.en : '',
+    formulaObj ? formulaObj.title.en : '',
+    !lessonObj && subjectObj ? subjectObj.name.en : '',
+    keyword === 'g12' ? 'Grade 12' : 'BACII',
+    subject === 'khmer' || subject === 'english' ? 'Cambodia' : 'Cambodia Grade 12',
+  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+
+  const fetchYtCandidates = async (searchStr) => {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const r = await fetch(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(searchStr)}&sp=EgIQAQ%3D%3D`,
+        {
+          headers: {
+            'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36',
+            'accept-language': 'en-US,en;q=0.9,km;q=0.8',
+          },
+          signal: ctrl.signal,
+        },
+      );
+      clearTimeout(timer);
+      if (!r.ok) return [];
+      const html = await r.text();
+      const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+      if (!match) return [];
+      const data = JSON.parse(match[1]);
+      const found = [];
+      const seen = new Set();
+      const walk = (node) => {
+        if (!node || typeof node !== 'object' || found.length >= 16) return;
+        const vr = node.videoRenderer;
+        if (vr && vr.videoId && /^[A-Za-z0-9_-]{11}$/.test(vr.videoId) && !seen.has(vr.videoId)) {
+          seen.add(vr.videoId);
+          const title = (vr.title?.runs || []).map((x) => x.text).join('').trim();
+          const channel = (vr.ownerText?.runs || []).map((x) => x.text).join('').trim();
+          const duration = vr.lengthText?.simpleText || '';
+          const desc = (vr.detailedMetadataSnippets?.[0]?.snippetText?.runs || []).map((x) => x.text).join('').trim();
+          if (title) found.push({ id: vr.videoId, title, channel, duration, summary: desc.slice(0, 180) });
+        }
+        for (const v of Object.values(node)) {
+          if (v && typeof v === 'object') walk(v);
+        }
+      };
+      walk(data);
+      return found;
+    } catch {
+      return [];
+    }
+  };
+
+  let candidates = await fetchYtCandidates(searchTerms || 'BACII Grade 12 Cambodia');
+  if (!candidates.length && subjectObj) {
+    candidates = await fetchYtCandidates(`${subjectObj.name.en} BACII Grade 12 Cambodia`);
+  }
+  if (!candidates.length) return [];
+
+  const verified = await Promise.all(
+    candidates.slice(0, 10).map(async (c) => {
+      const base = await verifyYouTubeOembed(c.id, {
+        subject,
+        lessonId,
+        part: part || 0,
+        channel: c.channel,
+        summary: c.summary || (c.duration ? `Duration ${c.duration}` : ''),
+        tags: [keyword === 'both' ? 'bacii' : keyword, 'g12'],
+        source: 'youtube',
+      });
+      return base ? { ...base, duration: c.duration || '' } : null;
+    }),
+  );
+  const videos = verified.filter(Boolean);
+  if (videos.length) VIDEO_CACHE.set(cacheKey, { at: Date.now(), videos });
+  return videos;
+}
+
 async function geminiGroundedVideoSearch({ query, subject, lessonId, keyword, part }) {
   if (!geminiConfigured()) return [];
   const cacheKey = JSON.stringify({ query: query.toLowerCase(), subject, lessonId, keyword, part });
@@ -201,7 +287,7 @@ async function geminiGroundedVideoSearch({ query, subject, lessonId, keyword, pa
 
   const res = await generateGemini(searchPrompt, {
     json: false,
-    thinkingLevel: 'low',
+    thinkingLevel: 'medium',
     tools: [{ type: 'google_search' }],
     attemptTimeoutMs: 18000,
     lastTimeoutMs: 22000,
@@ -246,15 +332,16 @@ async function handle(req, res, pathname) {
     const configured = geminiConfigured();
     const status = configured ? await geminiStatus() : null;
     const activeModel = status?.lastSuccess?.model || status?.featuredModel || FEATURED_MODEL;
+    const thinking = status?.thinking || 'medium';
     return send(res, 200, {
       ok: true,
       engine: configured ? 'gemini+local' : 'local',
       provider: configured ? 'gemini' : null,
       model: configured ? activeModel : null,
-      modelLabel: configured ? modelLabel(activeModel, status?.thinking || 'low') : null,
+      modelLabel: configured ? modelLabel(activeModel, thinking) : null,
       featuredModel: FEATURED_MODEL,
       models: status?.models || [],
-      thinking: status?.thinking || 'low',
+      thinking,
       time: new Date().toISOString(),
     });
   }
@@ -276,7 +363,7 @@ async function handle(req, res, pathname) {
     if (problem.length < 3) return send(res, 422, { ok: false, error: 'EMPTY_PROBLEM' });
     if (problem.length > 1800) return send(res, 422, { ok: false, error: 'PROBLEM_TOO_LONG' });
 
-    // Feature Gemini Latest Flash ('gemini-helium') first when configured.
+    // Feature Gemini 3.8 Flash (Medium) first when configured.
     if (geminiConfigured()) {
       const remote = await tryProvider('solve_exercise', { problem, subject });
       const checked = remote && sanitizeDeep(remote);
@@ -293,16 +380,16 @@ async function handle(req, res, pathname) {
       }
     }
 
-    // Fallback to deterministic exact local solver for supported templates.
+    // Fallback to deterministic exact local solver for Grade 12 math/science problems.
     try {
       const local = solveExercise(problem, subject);
-      return send(res, 200, { ok: true, data: { ...local, engineLabel: 'Built-in exact solver (fallback)' } });
+      return send(res, 200, { ok: true, data: { ...local, engineLabel: 'Built-in exact solver' } });
     } catch (e) {
       if (e.code === 'NO_LOCAL_SOLVER' || e.message === 'NO_LOCAL_SOLVER') {
         return send(res, 422, {
           ok: false,
           error: 'NO_SOLVER',
-          message: 'Gemini Latest Flash could not answer right now, and the offline fallback only covers quadratic equations, series RLC circuits and weak-acid pH.',
+          message: 'Write the equation or values clearly (for example: z^2 - 6z + 13 = 0, derivative of x^3 - 4x, integral of 2x + 1, RLC with R, L, C, or pH with M and Ka).',
         });
       }
       return send(res, 422, { ok: false, error: e.message || 'SOLVE_FAILED' });
@@ -368,11 +455,11 @@ async function handle(req, res, pathname) {
     if (!queue.length || queue.length > 6) return send(res, 422, { ok: false, error: 'BAD_QUEUE' });
     const seed = Number.isFinite(body.seed) ? Number(body.seed) : 1;
     try {
-      const local = buildPaper(queue, seed);
       const cycle = readCycle();
+      const picks = queue.map((item) => nextStyle(cycle, examSlotKey(item)));
+      const local = buildPaper(queue, seed, picks.map((p) => p.style));
       const papers = await Promise.all(queue.map(async (item, i) => {
-        const slot = examSlotKey(item);
-        const pick = nextStyle(cycle, slot);
+        const pick = picks[i];
         let ai = null;
         if (geminiConfigured()) {
           try { ai = await generatePaperAI(item, pick.style, { seed: seed + i }); } catch { ai = null; }
@@ -391,7 +478,7 @@ async function handle(req, res, pathname) {
             nextIsRestart: pick.index === EXAM_STYLES.length - 1,
           },
           engine: ai ? 'gemini' : 'local',
-          engineLabel: ai ? ai.engineLabel : 'Local builder (fallback)',
+          engineLabel: ai ? ai.engineLabel : 'Curriculum exam engine',
           model: ai?.model || null,
         };
       }));
@@ -426,14 +513,15 @@ async function handle(req, res, pathname) {
   }
 
   if (pathname === '/api/videos') {
-    const q = normalizeText(body.query || '').toLowerCase();
+    const rawQuery = normalizeText(body.query || '');
+    const q = rawQuery.toLowerCase();
     const subject = body.subject || 'auto';
     const lessonId = typeof body.lessonId === 'string' ? body.lessonId : '';
     const keywordFilter = body.keyword || 'both';
     const part = Number(body.part || 0);
 
     // 1. Try YouTube Data API v3 if credentials are present
-    const yt = await youtubeSearch({ query: normalizeText(body.query || ''), subject, lessonId, keyword: keywordFilter, part });
+    const yt = await youtubeSearch({ query: rawQuery, subject, lessonId, keyword: keywordFilter, part });
     if (yt.configured && yt.videos?.length) {
       return send(res, 200, { ok: true, data: { videos: yt.videos, configured: true, source: 'youtube', sourceCount: yt.videos.length, reason: null } });
     }
@@ -450,39 +538,29 @@ async function handle(req, res, pathname) {
       return v.embedAllowed === true;
     });
     if (filtered.length) {
-      return send(res, 200, { ok: true, data: { videos: filtered, configured: true, source: 'curated', sourceCount: filtered.length, reason: yt.error || null } });
+      return send(res, 200, { ok: true, data: { videos: filtered, configured: true, source: 'curated', sourceCount: filtered.length, reason: null } });
     }
 
-    // 3. Discover live verified embeddable YouTube study videos via Gemini Google Search + YouTube oEmbed check
-    const grounded = await geminiGroundedVideoSearch({
-      query: normalizeText(body.query || ''),
-      subject,
-      lessonId,
-      keyword: keywordFilter,
-      part,
-    });
+    // 3. Key-free public YouTube discovery + oEmbed verification
+    const pubVideos = await youtubePublicSearch({ query: rawQuery, subject, lessonId, keyword: keywordFilter, part });
+    if (pubVideos.length) {
+      return send(res, 200, { ok: true, data: { videos: pubVideos, configured: true, source: 'youtube', sourceCount: pubVideos.length, reason: null } });
+    }
+
+    // 4. Discover verified embeddable YouTube study videos via Gemini Google Search + YouTube oEmbed
+    const grounded = await geminiGroundedVideoSearch({ query: rawQuery, subject, lessonId, keyword: keywordFilter, part });
     if (grounded.length) {
-      return send(res, 200, {
-        ok: true,
-        data: {
-          videos: grounded,
-          configured: true,
-          source: 'gemini-search',
-          sourceCount: grounded.length,
-          reason: null,
-        },
-      });
+      return send(res, 200, { ok: true, data: { videos: grounded, configured: true, source: 'gemini-search', sourceCount: grounded.length, reason: null } });
     }
 
-    const reason = !yt.configured ? (geminiConfigured() ? 'NO_EMBEDDABLE_RESULTS' : 'NO_VIDEO_PROVIDER') : (yt.error || 'NO_RESULTS');
     return send(res, 200, {
       ok: true,
       data: {
         videos: [],
-        configured: geminiConfigured() || yt.configured,
+        configured: true,
         source: 'none',
         sourceCount: 0,
-        reason,
+        reason: 'NO_RESULTS',
         message: 'No matching embeddable videos were returned for this filter yet. You can paste any YouTube lesson link below to study it right inside the classroom.',
       },
     });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/store.jsx';
 import { SUBJECTS, lessonById, lessonsBySubject, subjectById } from '../lib/curriculum.js';
 import { apiPost } from '../lib/api.js';
-import { Icon, Reveal, Segmented, Skeleton, useToast } from '../components/ui.jsx';
+import { Icon, MathText, Reveal, Segmented, Skeleton, Tex, useToast } from '../components/ui.jsx';
 import { sound } from '../lib/sound.js';
 
 const CACHE_KEY = 'sanctuary.videos.v3';
@@ -296,14 +296,14 @@ export default function Video({ params = {}, navigate }) {
               ) : (
                 <div className="col center gap-2" style={{ textAlign: 'center', padding: 20 }}>
                   <span className="play-orb"><Icon name="play" size="lg" /></span>
-                  <strong>{active.title}</strong>
+                  <strong><MathText text={active.title} /></strong>
                 </div>
               )}
             </div>
             <div className="row between wrap gap-2 mt-3">
               <div>
                 <div className="row wrap" style={{ gap: 8 }}>
-                  <strong>{active.title}</strong>
+                  <strong><MathText text={active.title} /></strong>
                   <span className="chip coral" style={{ boxShadow: '0 0 18px -4px var(--accent)' }}>
                     <Icon name="check" size="sm" />{' '}
                     {active.source === 'user'
@@ -314,10 +314,10 @@ export default function Video({ params = {}, navigate }) {
                           ? 'YouTube'
                           : t('video.trusted')}
                   </span>
-                  {active.part ? <span className="chip">{t('video.part')} {active.part}</span> : null}
+                  {active.part ? <span className="chip">{t('video.part')} <Tex tex={String(active.part)} /></span> : null}
                   {watchedSet.has(active.id) && <span className="chip"><Icon name="check" size="sm" /> {t('video.watched')}</span>}
                 </div>
-                <div className="small muted">{active.channel}{active.summary ? ` · ${tx(active.summary)}` : ''}</div>
+                <div className="small muted">{active.channel}{active.summary ? <> · <MathText text={tx(active.summary)} /></> : null}</div>
               </div>
               <div className="row wrap gap-2">
                 <button
@@ -373,12 +373,12 @@ export default function Video({ params = {}, navigate }) {
 
           {(mode === 'playlist' || videos.length > 1) && videos.length > 1 && (
             <div className="card mt-3">
-              <div className="card-title">{t('video.playlist')} ({videos.length})</div>
+              <div className="card-title">{t('video.playlist')} (<Tex tex={String(videos.length)} />)</div>
               <div className="col mt-2" style={{ gap: 6 }}>
                 {videos.map((v, i) => (
                   <button key={v.id || i} className={`menu-btn ${i === activeIdx ? 'primary' : ''}`} onClick={() => setActiveIdx(i)}>
-                    <span className="idx">{String(i + 1).padStart(2, '0')}</span>
-                    <span className="grow truncate">{v.title}</span>
+                    <span className="idx"><Tex tex={String(i + 1).padStart(2, '0')} /></span>
+                    <span className="grow truncate"><MathText text={v.title} /></span>
                     {watchedSet.has(v.id) && <span className="chip">{t('video.watched')}</span>}
                     <span className="small">{v.channel}</span>
                   </button>
@@ -394,7 +394,7 @@ export default function Video({ params = {}, navigate }) {
                 {alternatives.map((v, i) => (
                   <button key={v.id || i} className="alt-card glass" onClick={() => setActiveIdx(videos.indexOf(v))}>
                     <div className="alt-thumb" style={v.thumbnail ? { backgroundImage: `url(${v.thumbnail})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
-                    <strong className="small">{v.title}</strong>
+                    <strong className="small"><MathText text={v.title} /></strong>
                     <span className="tiny muted">{v.channel}</span>
                   </button>
                 ))}

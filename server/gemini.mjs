@@ -1,62 +1,87 @@
 // Google Gemini provider (server only). Keys never leave this process.
-// Uses @google/genai Interactions API with Gemini Latest Flash ('gemini-helium')
-// as the primary featured fast model, falling back to 'gemini-4-hydrogen' and
-// any discovered Flash models across configured server keys.
+// Features 'gemini-3.8-flash' (Medium thinking) first, falling back to
+// 'gemini-3.7-flash' (Medium thinking) when quota/credit is exhausted, and
+// then any discovered newer/compatible Flash text models across configured keys.
 import { GoogleGenAI } from '@google/genai';
 
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta';
-export const FEATURED_MODEL = 'gemini-helium';
-export const FALLBACK_FLASH = ['gemini-helium', 'gemini-4-hydrogen'];
+export const FEATURED_MODEL = 'gemini-3.8-flash';
+export const FALLBACK_FLASH = [
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash',
+];
 const MODEL_TTL = 10 * 60 * 1000;
-const DEFAULT_THINKING = 'low';
+const DEFAULT_THINKING = 'medium';
 
 const cache = { at: 0, all: [], flash: [...FALLBACK_FLASH] };
 const cooldown = new Map(); // "<keyIndex>:<model>" -> until (ms)
 let lastSuccess = null;
 let lastFailures = [];
+let keyInvalid = false;
 
 function keyList() {
-  const k1 = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_AISTUDIO;
-  const k2 = process.env.GOOGLE_GEMINI_AISTUDIO2;
-  const k3 = process.env.GOOGLE_GEMINI_AISTUDIO && process.env.GOOGLE_GEMINI_AISTUDIO !== k1 ? process.env.GOOGLE_GEMINI_AISTUDIO : undefined;
-  return [k1, k2 && k2 !== k1 ? k2 : undefined, k3 && k3 !== k2 ? k3 : undefined].filter((v, i, a) => v && a.indexOf(v) === i);
+  const raw = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_GEMINI_AISTUDIO,
+    process.env.GOOGLE_GEMINI_AISTUDIO2,
+  ]
+    .map((k) => (typeof k === 'string' ? k.trim() : ''))
+    .filter((k) => k && !/^your_|^placeholder|^replace_/i.test(k));
+  return [...new Set(raw)];
 }
 
 function keyName(index) {
-  if (index === 0) return process.env.GEMINI_API_KEY ? 'GEMINI_API_KEY' : 'GOOGLE_GEMINI_AISTUDIO';
-  return `GOOGLE_GEMINI_AISTUDIO_${index + 1}`;
+  if (index === 0) return process.env.GEMINI_API_KEY ? 'GEMINI_API_KEY' : 'GEMINI_KEY_1';
+  return `GEMINI_KEY_${index + 1}`;
 }
 
-function makeClient(apiKey) {
+function sanitizeMsg(msg) {
+  let s = String(msg || '');
+  for (const k of keyList()) {
+    if (k && k.length > 6) s = s.split(k).join('[REDACTED]');
+  }
+  return s.slice(0, 320);
+}
+
+function makeClient(apiKey, apiVersion) {
   return new GoogleGenAI({
     apiKey,
+    ...(apiVersion ? { apiVersion } : {}),
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
   });
 }
 
 export function geminiConfigured() {
-  return keyList().some((k) => typeof k === 'string' && k.trim().length > 0);
+  return keyList().length > 0;
 }
 
 export function modelLabel(model, thinking = DEFAULT_THINKING) {
-  if (!model || model === 'gemini-helium') {
-    return thinking === 'medium' ? 'Gemini Latest Flash · Balanced' : 'Gemini Latest Flash (Fast)';
-  }
-  if (model === 'gemini-4-hydrogen') return 'Gemini 4 Flash-Lite';
+  if (!model) return 'Gemini 3.8 Flash (Medium)';
   const m = /^gemini-(\d+(?:\.\d+)?)-flash(?:-preview)?$/.exec(model);
-  const name = m ? `Gemini ${m[1]} Flash` : model;
-  const level = thinking ? thinking.charAt(0).toUpperCase() + thinking.slice(1) : '';
-  return level ? `${name} (${level})` : name;
+  const name = m ? `Gemini ${m[1]} Flash` : model === 'gemini-helium' ? 'Gemini Flash' : model;
+  const level = thinking ? thinking.charAt(0).toUpperCase() + thinking.slice(1) : 'Medium';
+  return `${name} (${level})`;
+}
+
+function rankFlashModels(discoveredIds = []) {
+  const preferred = [...FALLBACK_FLASH];
+  const extras = discoveredIds
+    .filter((id) => /^gemini-(?:3(?:\.\d+)?|2\.5)-flash(?:-preview)?$/.test(id) && !preferred.includes(id))
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  return [...preferred, ...extras];
 }
 
 export async function fetchModels({ force = false } = {}) {
   const fresh = cache.at && Date.now() - cache.at < MODEL_TTL;
   if (!force && fresh) return cache;
-  const all = [
-    { id: 'gemini-helium', displayName: 'Gemini Latest Flash (Fast)', version: '4', textGeneration: true },
-    { id: 'gemini-4-hydrogen', displayName: 'Gemini 4 Flash-Lite', version: '4', textGeneration: true },
-  ];
-  const seen = new Set(all.map((m) => m.id));
+  const all = [];
+  const seen = new Set();
+  const discoveredIds = [];
+  let anyValidKey = false;
+
   for (const key of keyList()) {
     if (!key) continue;
     try {
@@ -65,11 +90,13 @@ export async function fetchModels({ force = false } = {}) {
       const r = await fetch(`${API_ROOT}/models?key=${encodeURIComponent(key)}&pageSize=200`, { signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) continue;
+      anyValidKey = true;
       const data = await r.json();
       for (const m of data.models || []) {
         const id = String(m.name || '').replace(/^models\//, '');
         if (!id || seen.has(id)) continue;
         seen.add(id);
+        discoveredIds.push(id);
         const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
         all.push({
           id,
@@ -78,11 +105,13 @@ export async function fetchModels({ force = false } = {}) {
           textGeneration: methods.includes('generateContent'),
         });
       }
-    } catch { /* keep defaults */ }
+    } catch { /* keep fallback list */ }
   }
+
+  if (anyValidKey) keyInvalid = false;
   cache.at = Date.now();
   cache.all = all;
-  cache.flash = [...FALLBACK_FLASH];
+  cache.flash = rankFlashModels(discoveredIds);
   return cache;
 }
 
@@ -126,9 +155,8 @@ function extractCitations(interaction) {
   return sources;
 }
 
-async function callOne(key, keyIndex, model, prompt, opts = {}) {
+async function callViaInteractions(key, model, prompt, opts, timeoutMs) {
   const thinkingLevel = opts.thinkingLevel || DEFAULT_THINKING;
-  const timeoutMs = opts.timeoutMs || 22000;
   const ai = makeClient(key);
   const params = {
     model,
@@ -140,9 +168,7 @@ async function callOne(key, keyIndex, model, prompt, opts = {}) {
   if (opts.json !== false && !params.tools) {
     params.response_format = { type: 'text', mime_type: 'application/json' };
   }
-  const genCfg = {
-    thinking_level: thinkingLevel,
-  };
+  const genCfg = { thinking_level: thinkingLevel };
   if (opts.maxOutputTokens) genCfg.max_output_tokens = opts.maxOutputTokens;
   if (Number.isInteger(opts.seed)) genCfg.seed = opts.seed;
   params.generation_config = genCfg;
@@ -162,19 +188,40 @@ async function callOne(key, keyIndex, model, prompt, opts = {}) {
     clearTimeout(timer);
     const text = String(interaction?.output_text || '').trim();
     const sources = extractCitations(interaction);
-    if (!text && !sources.length) {
+    return { ok: Boolean(text || sources.length), text, sources, thinkingLevel };
+  } catch (e) {
+    clearTimeout(timer);
+    throw e;
+  }
+}
+
+async function callOne(key, keyIndex, model, prompt, opts = {}) {
+  const thinkingLevel = opts.thinkingLevel || DEFAULT_THINKING;
+  const timeoutMs = opts.timeoutMs || 26000;
+  try {
+    const res = await callViaInteractions(key, model, prompt, opts, timeoutMs);
+    if (!res.ok) {
       setCooldown(keyIndex, model, 60 * 1000);
       return { ok: false, status: 500, error: 'EMPTY_RESPONSE' };
     }
-    return { ok: true, text, sources, thinkingLevel };
+    keyInvalid = false;
+    return res;
   } catch (e) {
-    clearTimeout(timer);
-    const status = Number(e?.status || e?.code || 0);
-    const msg = String(e?.message || e || 'ERROR').slice(0, 220);
-    if (status === 400 || status === 401 || status === 403) setCooldown(keyIndex, model, 30 * 60 * 1000);
-    else if (status === 404) setCooldown(keyIndex, model, 10 * 60 * 1000);
-    else if (status === 429 || status === 503) setCooldown(keyIndex, model, 90 * 1000);
-    else setCooldown(keyIndex, model, 45 * 1000);
+    const status = Number(e?.status || e?.statusCode || e?.code || 0);
+    const rawErr = e?.body || e?.rawBody || (e?.data$ ? JSON.stringify(e.data$) : '') || e?.message || 'ERROR';
+    const msg = sanitizeMsg(rawErr);
+    if (/API_KEY_INVALID|API key not valid/i.test(msg)) {
+      keyInvalid = true;
+      setCooldown(keyIndex, model, 15 * 60 * 1000);
+    } else if (status === 400 || status === 401 || status === 403) {
+      setCooldown(keyIndex, model, 15 * 60 * 1000);
+    } else if (status === 404) {
+      setCooldown(keyIndex, model, 10 * 60 * 1000);
+    } else if (status === 429 || status === 503) {
+      setCooldown(keyIndex, model, 90 * 1000);
+    } else {
+      setCooldown(keyIndex, model, 45 * 1000);
+    }
     return { ok: false, status, error: e?.name === 'AbortError' ? 'TIMEOUT' : msg };
   }
 }
@@ -205,7 +252,7 @@ function pickSuccess(results, model, failures, thinkingLevel) {
   return null;
 }
 
-// Ask Gemini Latest Flash ('gemini-helium') first, falling back through the chain.
+// Ask Gemini 3.8 Flash (Medium) first, falling back to 3.7 Flash (Medium) and the rest of the chain.
 export async function generateGemini(prompt, opts = {}) {
   if (!geminiConfigured()) return null;
   const { flash } = await fetchModels();
@@ -218,11 +265,10 @@ export async function generateGemini(prompt, opts = {}) {
     const model = flash[mi];
     const isLast = mi === flash.length - 1;
     let active = keys.map((k, i) => ({ k, i })).filter(({ k, i }) => k && !isCooling(i, model));
-    if (!active.length && mi === 0) {
-      // Allow retrying featured model if cooldown expired or only featured is valid
-      active = keys.map((k, i) => ({ k, i })).filter(({ k }) => Boolean(k));
+    if (!active.length) {
+      failures.push({ model, error: 'COOLDOWN' });
+      continue;
     }
-    if (!active.length) { failures.push({ model, error: 'COOLDOWN' }); continue; }
     const remaining = deadline - Date.now();
     if (remaining < 3000) break;
     const timeoutMs = Math.min(remaining, isLast ? (opts.lastTimeoutMs || 35000) : (opts.attemptTimeoutMs || 28000));
@@ -257,7 +303,7 @@ export async function generateWithModel(model, prompt, opts = {}) {
   const keys = keyList();
   const thinkingLevel = opts.thinkingLevel || DEFAULT_THINKING;
   const results = await Promise.all(
-    keys.map(async (k, i) => (k ? { i, res: await callOne(k, i, model, prompt, { timeoutMs: opts.timeoutMs || 20000, ...opts }) } : null))
+    keys.map(async (k, i) => (k ? { i, res: await callOne(k, i, model, prompt, { timeoutMs: opts.timeoutMs || 20000, thinkingLevel, ...opts }) } : null))
   ).then((arr) => arr.filter(Boolean));
   results.sort((a, b) => a.i - b.i);
   const hit = results.find((r) => r.res.ok);
@@ -294,7 +340,9 @@ export async function geminiStatus() {
     .filter(([, until]) => until > now)
     .map(([k, until]) => ({ pair: k, retryInSeconds: Math.round((until - now) / 1000) }));
   return {
-    configured: geminiConfigured(),
+    configured: geminiConfigured() && !keyInvalid,
+    hasKey: geminiConfigured(),
+    keyInvalid,
     provider: 'gemini',
     featuredModel: FEATURED_MODEL,
     featuredLabel: modelLabel(FEATURED_MODEL, DEFAULT_THINKING),

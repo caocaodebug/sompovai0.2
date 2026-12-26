@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../lib/store.jsx';
 import { SUBJECTS, LESSONS, lessonsBySubject, lessonById, subjectById } from '../lib/curriculum.js';
 import { apiPost } from '../lib/api.js';
-import { Collapsible, Icon, Tex, Reveal, Segmented, useToast } from '../components/ui.jsx';
+import { Collapsible, Icon, MathText, Tex, Reveal, Segmented, useToast } from '../components/ui.jsx';
 import { sound } from '../lib/sound.js';
 
 const TINT = {
@@ -26,8 +26,9 @@ function withTransition(fn) {
 function TierSteps({ formula, tier }) {
   const { tx, t } = useApp();
   const ansText = tx(tier.a);
+  const formulaTex = formula.expr || formula.latex || formula.plain || '';
   const steps = [
-    { en: `Select the governing formula: ${formula.plain}`, km: `ជ្រើសរើសរូបមន្តគោល៖ ${formula.plain}` },
+    { en: `Select the governing formula: $${formulaTex}$`, km: `ជ្រើសរើសរូបមន្តគោល៖ $${formulaTex}$` },
     { en: 'Substitute the given quantities and verify consistent SI units.', km: 'ជំនួសតម្លៃបរិមាណដែលប្រាប់ ដោយផ្ទៀងផ្ទាត់ឯកតា SI ឱ្យត្រឹមត្រូវ។' },
     { en: `Evaluate and simplify: ${ansText}`, km: `គណនា និងសម្រួលលទ្ធផល៖ ${ansText}` },
   ];
@@ -35,11 +36,11 @@ function TierSteps({ formula, tier }) {
     <>
       {steps.map((s, i) => (
         <div key={i} className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
-          <span className="tier-badge">{i + 1}</span>
-          <span className="small">{tx(s)}</span>
+          <span className="tier-badge"><Tex tex={String(i + 1)} /></span>
+          <span className="small"><MathText text={tx(s)} /></span>
         </div>
       ))}
-      <div className="answer-inline small">{t('study.answer')}: {ansText}</div>
+      <div className="answer-inline small">{t('study.answer')}: <MathText text={ansText} /></div>
     </>
   );
 }
@@ -52,8 +53,8 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
       <div className="fcard-top">
         <div>
           {isPersonal && <span className="eyebrow" style={{ marginBottom: 6 }}><Icon name="sparkles" size="sm" /> {t('study.personal')}</span>}
-          <h3>{tx(formula.title)}</h3>
-          <div className="tiny muted">{t('study.partLabel')} {index + 1} / {total}</div>
+          <h3><MathText text={tx(formula.title)} /></h3>
+          <div className="tiny muted">{t('study.partLabel')} <Tex tex={`${index + 1} / ${total}`} /></div>
         </div>
         {isPersonal && (
           <div className="row">
@@ -64,8 +65,8 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
       </div>
       <div className="formula-stage"><Tex tex={formula.expr || formula.latex || formula.plain} block /></div>
       <div className="col" style={{ gap: 6 }}>
-        <p className="small" style={{ fontWeight: 600 }}>{tx(formula.meaning)}</p>
-        <p className="small muted">{tx(formula.how)}</p>
+        <p className="small" style={{ fontWeight: 600 }}><MathText text={tx(formula.meaning)} /></p>
+        <p className="small muted"><MathText text={tx(formula.how)} /></p>
       </div>
       <div>
         <div className="tiny upper muted" style={{ marginBottom: 6 }}>{t('study.variables')}</div>
@@ -73,7 +74,7 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
           <thead><tr><th>{tx({ en: 'Symbol', km: 'និមិត្តសញ្ញា' })}</th><th>{tx({ en: 'Meaning', km: 'អត្ថន័យ' })}</th><th>{tx({ en: 'Unit', km: 'ឯកតា' })}</th></tr></thead>
           <tbody>
             {(formula.vars || []).map((v, i) => (
-              <tr key={i}><td><Tex tex={String(v[0])} /></td><td>{tx(v[1])}</td><td>{tx(v[2])}</td></tr>
+              <tr key={i}><td><Tex tex={String(v[0])} /></td><td><MathText text={tx(v[1])} /></td><td><MathText text={tx(v[2])} /></td></tr>
             ))}
           </tbody>
         </table>
@@ -83,7 +84,7 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
           <div className="tiny upper muted" style={{ marginBottom: 6 }}>{t('study.practice')}</div>
           <div className="tiers">
             {formula.tiers.map((tier) => (
-              <Collapsible key={tier.tier} badge={tier.tier} title={`${tierLabel(tier.tier)} — ${tx(tier.q)}`}>
+              <Collapsible key={tier.tier} badge={<Tex tex={String(tier.tier)} />} title={<>{tierLabel(tier.tier)} — <MathText text={tx(tier.q)} /></>}>
                 <div className="small semibold">{t('study.steps')}</div>
                 <TierSteps formula={formula} tier={tier} />
               </Collapsible>
@@ -91,7 +92,7 @@ function FormulaCard({ formula, index, total, isPersonal, onEdit, onDelete }) {
           </div>
         </div>
       )}
-      <p className="tiny muted">{tx({ en: 'Source', km: 'ប្រភព' })}: {tx(formula.source)}</p>
+      <p className="tiny muted">{tx({ en: 'Source', km: 'ប្រភព' })}: <MathText text={tx(formula.source)} /></p>
     </article>
   );
 }
@@ -310,8 +311,8 @@ export default function Study({ navigate, params = {} }) {
                   <p>{tx(s.blurb)}</p>
                   <div className="progress"><span style={{ transform: `scaleX(${prog.ratio})` }} /></div>
                   <div className="sc-foot">
-                    <span>{prog.done}/{prog.total} {t('common.lessons')}</span>
-                    <span>{formulaCount} {t('study.partsUnit')}</span>
+                    <span><Tex tex={`${prog.done}/${prog.total}`} /> {t('common.lessons')}</span>
+                    <span><Tex tex={String(formulaCount)} /> {t('study.partsUnit')}</span>
                   </div>
                 </button>
               </Reveal>
@@ -345,7 +346,7 @@ export default function Study({ navigate, params = {} }) {
               </div>
             </div>
             <div className="col" style={{ gap: 6, minWidth: 180 }}>
-              <div className="row between small"><span>{tx({ en: 'Progress', km: 'វឌ្ឍនភាព' })}</span><b>{prog.done}/{prog.total}</b></div>
+              <div className="row between small"><span>{tx({ en: 'Progress', km: 'វឌ្ឍនភាព' })}</span><b><Tex tex={`${prog.done}/${prog.total}`} /></b></div>
               <div className="progress"><span style={{ transform: `scaleX(${prog.ratio})` }} /></div>
             </div>
           </div>
@@ -356,11 +357,11 @@ export default function Study({ navigate, params = {} }) {
             return (
               <Reveal key={l.id} delay={i * 45} className="lesson-card glass">
                 <button className="row grow" style={{ border: 0, background: 'transparent', textAlign: 'left', gap: 14, padding: 0, color: 'inherit' }} onClick={() => pickLesson(l.id)}>
-                  <span className="lesson-num mono">{String(LESSONS.indexOf(l) + 1).padStart(2, '0')}</span>
+                  <span className="lesson-num mono"><Tex tex={String(LESSONS.indexOf(l) + 1).padStart(2, '0')} /></span>
                   <span className="col grow" style={{ gap: 4 }}>
                     <span className="tiny upper muted">{tx(l.chapter)}</span>
-                    <strong style={{ fontSize: '1rem' }}>{tx(l.title)}</strong>
-                    <span className="small muted">{l.formulas.length} {t('study.partsUnit')}</span>
+                    <strong style={{ fontSize: '1rem' }}><MathText text={tx(l.title)} /></strong>
+                    <span className="small muted"><Tex tex={String(l.formulas.length)} /> {t('study.partsUnit')}</span>
                   </span>
                 </button>
                 <button
@@ -396,9 +397,9 @@ export default function Study({ navigate, params = {} }) {
           <button className="btn btn-sm btn-ghost" onClick={() => { setLessonId(null); setActivePart(null); }}>
             {t('study.backLessons')}
           </button>
-          <span className="chip coral">{t('study.partLabel')} {safePartIndex + 1} / {formulas.length}</span>
+          <span className="chip coral">{t('study.partLabel')} <Tex tex={`${safePartIndex + 1} / ${formulas.length}`} /></span>
           <span className="grow" />
-          <span className="small muted hide-sm truncate" style={{ maxWidth: 240 }}>{tx(lesson.title)}</span>
+          <span className="small muted hide-sm truncate" style={{ maxWidth: 240 }}><MathText text={tx(lesson.title)} /></span>
           <button className="btn btn-sm btn-primary" onClick={() => navigate('video', { subject: subject.id, lessonId: lesson.id, part: safePartIndex + 1 })}>
             <Icon name="playCircle" size="sm" /> {t('study.lessonVideo')}
           </button>
@@ -433,7 +434,7 @@ export default function Study({ navigate, params = {} }) {
                 onClick={() => openPart(i)}
                 aria-label={`${t('study.partLabel')} ${i + 1}`}
               >
-                {i + 1}
+                <Tex tex={String(i + 1)} />
               </button>
             ))}
           </div>
@@ -484,7 +485,7 @@ export default function Study({ navigate, params = {} }) {
         <div className="row between wrap gap-2">
           <div>
             <span className="eyebrow">{tx(subject.name)} · {tx(lesson.chapter)}</span>
-            <h1>{tx(lesson.title)}</h1>
+            <h1><MathText text={tx(lesson.title)} /></h1>
           </div>
           <div className="row wrap gap-2">
             {formulas.length > 0 && (
@@ -498,14 +499,14 @@ export default function Study({ navigate, params = {} }) {
             </button>
           </div>
         </div>
-        <p className="small">{tx(lesson.summary)}</p>
+        <p className="small"><MathText text={tx(lesson.summary)} /></p>
         <div className="source-notes">
           <div className="row" style={{ fontWeight: 700, gap: 6 }}><Icon name="info" size="sm" /> {t('study.sourceNotes')}</div>
-          {lesson.sources.map((s, i) => <div key={i} className="small muted">{s}</div>)}
+          {lesson.sources.map((s, i) => <div key={i} className="small muted"><MathText text={s} /></div>)}
           {lesson.errata && (
             <div className="source-notes errata" style={{ marginTop: 4 }}>
               <div className="row" style={{ fontWeight: 700, gap: 6 }}><Icon name="alert" size="sm" /> {t('study.errata')}</div>
-              <div className="small">{tx(lesson.errata)}</div>
+              <div className="small"><MathText text={tx(lesson.errata)} /></div>
             </div>
           )}
         </div>
@@ -515,7 +516,7 @@ export default function Study({ navigate, params = {} }) {
       {formulas.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <h2>{t('study.pickPart')} <span className="muted small">· {formulas.length} {t('study.partsUnit')}</span></h2>
+            <h2>{t('study.pickPart')} <span className="muted small">· <Tex tex={String(formulas.length)} /> {t('study.partsUnit')}</span></h2>
           </div>
           <div className="lesson-grid">
             {formulas.map((f, i) => (
@@ -525,14 +526,15 @@ export default function Study({ navigate, params = {} }) {
                   style={{ border: 0, background: 'transparent', textAlign: 'left', gap: 14, padding: 0, color: 'inherit', width: '100%' }}
                   onClick={() => openPart(i)}
                 >
-                  <span className="lesson-num mono">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="lesson-num mono"><Tex tex={String(i + 1).padStart(2, '0')} /></span>
                   <span className="col grow" style={{ gap: 6, minWidth: 0 }}>
                     <span className="row wrap" style={{ gap: 6 }}>
-                      <span className="tiny upper muted">{t('study.partLabel')} {i + 1} / {formulas.length}</span>
+                      <span className="tiny upper muted">{t('study.partLabel')} <Tex tex={`${i + 1} / ${formulas.length}`} /></span>
                       {f.personal && <span className="chip coral">{t('study.personal')}</span>}
                     </span>
-                    <strong style={{ fontSize: '1rem' }}>{tx(f.title)}</strong>
-                    <span className="small muted" style={{ overflowWrap: 'anywhere' }}>{tx(f.meaning)}</span>
+                    <strong style={{ fontSize: '1rem' }}><MathText text={tx(f.title)} /></strong>
+                    {(f.expr || f.latex || f.plain) ? <div style={{ overflowX: 'auto' }}><Tex tex={f.expr || f.latex || f.plain} /></div> : null}
+                    <span className="small muted" style={{ overflowWrap: 'anywhere' }}><MathText text={tx(f.meaning)} /></span>
                   </span>
                   <Icon name="chevronRight" size="sm" />
                 </button>
@@ -609,17 +611,17 @@ export default function Study({ navigate, params = {} }) {
           <div className="card">
             <h3 className="card-title">{t('study.tips')}</h3>
             <ul className="col" style={{ paddingLeft: 18, margin: '8px 0 0', gap: 8 }}>
-              {(lesson.tips || []).map((tip, i) => <li key={i} className="small">{tx(tip)}</li>)}
+              {(lesson.tips || []).map((tip, i) => <li key={i} className="small"><MathText text={tx(tip)} /></li>)}
             </ul>
           </div>
           <div className="card">
             <h3 className="card-title">{t('study.strategy')}</h3>
-            <p className="small mt-1">{tx(lesson.strategy)}</p>
+            <p className="small mt-1"><MathText text={tx(lesson.strategy)} /></p>
             <div className="row wrap mt-2">
               <span className="chip">{tx(subject.name)}</span>
-              <span className="chip">{subject.exam.points} {t('common.pts')}</span>
-              <span className="chip">{subject.exam.minutes} {t('common.min')}</span>
-              <span className="chip">×{subject.coefficient}</span>
+              <span className="chip"><Tex tex={String(subject.exam.points)} /> {t('common.pts')}</span>
+              <span className="chip"><Tex tex={String(subject.exam.minutes)} /> {t('common.min')}</span>
+              <span className="chip"><Tex tex={`\\times ${subject.coefficient}`} /></span>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../lib/store.jsx';
-import { Drawer, Icon, Tex, Segmented, useToast } from '../../components/ui.jsx';
+import { Drawer, Icon, MathText, Tex, Segmented, useToast } from '../../components/ui.jsx';
 import { subjectById, lessonById } from '../../lib/curriculum.js';
 
 // Seven curated reference cards covering the main formula families.
@@ -102,13 +102,13 @@ export default function Compass({ open, onClose, navigate }) {
         {tab === 'core' && core.map((c) => (
           <div key={c.id} className="compass-item">
             <div className="row between">
-              <strong>{tx(c.title)}</strong>
+              <strong><MathText text={tx(c.title)} /></strong>
               <span className="chip">{tx(subjectById(c.subject)?.name || { en: '', km: '' })}</span>
             </div>
             {c.entries.map((e, i) => (
               <div key={i} className="row between" style={{ alignItems: 'flex-start', gap: 10 }}>
                 <div className="grow">
-                  <div className="tiny muted">{tx(e.label)}</div>
+                  <div className="tiny muted"><MathText text={tx(e.label)} /></div>
                   <div style={{ overflowX: 'auto' }}><Tex tex={e.tex} /></div>
                 </div>
                 <button className="btn-icon" style={{ width: 34, height: 34, minWidth: 34 }} onClick={() => copy(e.plain)} aria-label={`${t('action.copy')}: ${e.plain}`} title={t('action.copy')}>
@@ -123,11 +123,11 @@ export default function Compass({ open, onClose, navigate }) {
           personal.length ? personal.map((f) => (
             <div key={f.id} className="compass-item personal">
               <div className="row between">
-                <strong>{tx(f.title)}</strong>
+                <strong><MathText text={tx(f.title)} /></strong>
                 <span className="chip coral">{tx(subjectById(f.subject)?.name || { en: '', km: '' })}</span>
               </div>
               <div style={{ overflowX: 'auto' }}><Tex tex={f.latex || f.plain} /></div>
-              <div className="tiny muted">{tx(lessonById(f.lessonId)?.title || { en: '', km: '' })}</div>
+              <div className="tiny muted"><MathText text={tx(lessonById(f.lessonId)?.title || { en: '', km: '' })} /></div>
               <div className="row">
                 <button className="btn btn-sm" onClick={() => copy(f.plain || f.latex)}><Icon name="copy" size="sm" /> {t('action.copy')}</button>
                 <button className="btn btn-sm" onClick={() => { onClose(); navigate('study', { subject: f.subject, lessonId: f.lessonId, formulaId: f.id }); }}>

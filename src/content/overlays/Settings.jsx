@@ -117,9 +117,9 @@ export default function SettingsPanel({ open, onClose, openSignIn }) {
           <div className="card-title">{tx({ en: 'AI model', km: 'គំរូ AI ចម្បង' })}</div>
           {aiHealth ? (
             <div className="col" style={{ gap: 6 }}>
-              <span className="chip coral"><Icon name="sparkles" size="sm" /> {aiHealth.modelLabel || tx({ en: 'Local engine only', km: 'ម៉ាស៊ីនគណនាក្នុងប្រព័ន្ធ' })}</span>
-              {aiHealth.models?.length ? <span className="tiny muted">{aiHealth.models.join(' → ')} · {tx({ en: 'Low thinking · Fast', km: 'គិតលឿន · រហ័ស' })}</span> : null}
-              {aiHealth.engine?.startsWith('gemini') ? <span className="tiny muted">{tx({ en: 'Powered by Gemini Latest Flash (Fast) for AI Exercise Helper, Mock Exam Generation, and Essay Grading.', km: 'ដំណើរការដោយ Gemini Latest Flash (រហ័ស) សម្រាប់ជំនួយលំហាត់ ការបង្កើតវិញ្ញាសាប្រឡង និងការវាយតម្លៃអត្ថបទ។' })}</span> : null}
+              <span className="chip coral"><Icon name="sparkles" size="sm" /> {aiHealth.modelLabel || tx({ en: 'Built-in symbolic engine', km: 'ម៉ាស៊ីនគណនាក្នុងប្រព័ន្ធ' })}</span>
+              {aiHealth.models?.length ? <span className="tiny muted">{aiHealth.models.slice(0, 3).join(' → ')} · {tx({ en: 'Medium thinking · Balanced', km: 'គិតកម្រិតមធ្យម · ច្បាស់លាស់' })}</span> : null}
+              <span className="tiny muted">{tx({ en: 'Featured: Gemini 3.8 Flash (Medium), with automatic fallback to Gemini 3.7 Flash (Medium) for AI Exercise Helper, Mock Exam Generation, and Essay Grading.', km: 'ម៉ូដែលចម្បង៖ Gemini 3.8 Flash (កម្រិតមធ្យម) ដោយប្តូរដោយស្វ័យប្រវត្តិទៅ Gemini 3.7 Flash (កម្រិតមធ្យម) សម្រាប់ជំនួយលំហាត់ ការបង្កើតវិញ្ញាសាប្រឡង និងការវាយតម្លៃអត្ថបទ។' })}</span>
             </div>
           ) : <span className="tiny muted">{t('common.loading')}</span>}
         </section>

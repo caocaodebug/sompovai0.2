@@ -1,5 +1,5 @@
-// Offline check of AI exam generation: full lesson digest, style rotation
-// prompt, Hard-Khmer guard (including អនុវត្តន៍ដេរីវេ), and point normalisation.
+// Offline check of AI exam generation, curriculum fallback exam builder, and symbolic solver:
+// full lesson digest, 8-style rotation, MoEYS point rules, Hard-Khmer guard, and KaTeX output.
 // Mocks global fetch (handling Request objects from @google/genai) with no network calls.
 // Run: node scripts/test-exam-ai.mjs
 process.env.GEMINI_API_KEY = 'test-key-1';
@@ -12,8 +12,8 @@ globalThis.fetch = async (urlOrReq, init = {}) => {
   const u = isReq ? urlOrReq.url : String(urlOrReq);
   if (u.includes('/models?')) {
     return new Response(JSON.stringify({ models: [
-      { name: 'models/gemini-helium', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-4-hydrogen', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] },
     ] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   const rawBody = isReq ? await urlOrReq.text() : (init.body || '{}');
@@ -28,7 +28,7 @@ globalThis.fetch = async (urlOrReq, init = {}) => {
   const txt = JSON.stringify(reply);
   return new Response(JSON.stringify({
     id: 'int-exam',
-    model: body.model || 'gemini-helium',
+    model: body.model || 'gemini-3.8-flash',
     status: 'completed',
     output_text: txt,
     outputs: [{ type: 'text', text: txt }],
@@ -38,10 +38,12 @@ globalThis.fetch = async (urlOrReq, init = {}) => {
 const { lessonDigest, generatePaperAI, isHardKhmer, normalizePaper } = await import('../server/examAI.js');
 const { EXAM_STYLES } = await import('../server/examStyles.js');
 const { LESSONS } = await import('../src/lib/curriculum.js');
+const { buildPaper } = await import('../src/lib/examBuilder.js');
+const { solveExercise } = await import('../server/engine.mjs');
 
 const assert = (cond, msg) => { if (!cond) { console.error('FAIL:', msg); process.exitCode = 1; } else console.log('PASS:', msg); };
-const KH = 'ចូរគណនាតម្លៃនៃ x ហើយបញ្ជាក់ហេតុផលនៃជំហាននីមួយៗឱ្យបានច្បាស់លាស់។';
-const EN = 'Find the value of x for the quadratic equation.';
+const KH = 'ចូរគណនាតម្លៃនៃ $x$ ហើយបញ្ជាក់ហេតុផលនៃជំហាននីមួយៗឱ្យបានច្បាស់លាស់។';
+const EN = 'Find the value of $x$ for the quadratic equation.';
 
 // 1. Whole-lesson digest & curriculum terminology
 const digest = lessonDigest('math', ['math-1', 'math-4']);
@@ -56,9 +58,9 @@ assert(JSON.stringify(digest).includes('errata'), 'digest carries errata fields'
 const fullMath = lessonDigest('math', LESSONS.filter((l) => l.subject === 'math').map((l) => l.id));
 assert(fullMath.length === 9 && lessonDigest('math', []).length === 9, 'empty lesson list falls back to the whole subject (9 math lessons)');
 
-// 2. Hard-Khmer guard
-assert(isHardKhmer(KH, EN) === true, 'natural academic Khmer passes');
-assert(isHardKhmer('De Moivre បានបង្ហាញថា z^n = r^n(cos nθ + i sin nθ) សម្រាប់ចំនួនកុំផ្លិច z ទាំងអស់។', 'Use De Moivre to expand the power.') === true, 'Khmer with a proper name and math passes');
+// 2. Hard-Khmer guard (including LaTeX commands inside $...$)
+assert(isHardKhmer(KH, EN) === true, 'natural academic Khmer with KaTeX passes');
+assert(isHardKhmer('De Moivre បានបង្ហាញថា $z^n = r^n(\\cos n\\theta + i\\sin n\\theta)$ សម្រាប់ចំនួនកុំផ្លិច $z$ ទាំងអស់។', 'Use De Moivre to expand the power.') === true, 'Khmer with proper name and LaTeX passes');
 assert(isHardKhmer(EN, EN) === false, 'English copied into km is rejected');
 assert(isHardKhmer('គណនា value of x តាមសមីការ', EN) === false, 'English function word inside Khmer is rejected');
 assert(isHardKhmer('រកតម្លៃ x ក្នុង quadratic equation with real roots តាមរូបមន្តស្តង់ដារ', EN) === false, 'run of English words inside Khmer is rejected');
@@ -66,9 +68,9 @@ assert(isHardKhmer('គណនា', EN) === false, 'stub Khmer translation is rej
 assert(isHardKhmer('x = 5', 'x = 5') === false, 'formula-only km is rejected');
 assert(isHardKhmer(KH) === true, 'Khmer without English source still passes when it has Khmer script');
 
-// 3. Generate a paper with the model mock
+// 3. Generate a paper with Gemini 3.8 Flash (Medium)
 function stage(i, k = KH) {
-  return { label: `(${String.fromCharCode(97 + (i % 4))})`, prompt: { en: `${EN} (part ${i})`, km: k }, answer: { en: 'x = 3', km: 'ឫសនៃសមីការគឺ x = 3 ដែលផ្ទៀងផ្ទាត់បានដោយការជំនួសតម្លៃវិញ។' }, points: 5 };
+  return { label: `(${String.fromCharCode(97 + (i % 4))})`, prompt: { en: `${EN} (part ${i})`, km: k }, answer: { en: '$x = 3$', km: 'ឫសនៃសមីការគឺ $x = 3$ ដែលផ្ទៀងផ្ទាត់បានដោយការជំនួសតម្លៃវិញ។' }, points: 5 };
 }
 function mathPaper() {
   return {
@@ -92,7 +94,7 @@ function fillPaper(paper, k = KH) {
 reply = fillPaper(mathPaper());
 const item = { subject: 'math', lessons: ['math-1', 'math-4'] };
 const a1 = await generatePaperAI(item, EXAM_STYLES[0], { seed: 111 });
-assert(!!a1 && a1.engine === 'gemini:gemini-helium' && a1.engineLabel === 'Gemini Latest Flash (Fast)', 'AI paper accepted from gemini-helium with Gemini Latest Flash (Fast) label');
+assert(!!a1 && a1.engine === 'gemini:gemini-3.8-flash' && a1.engineLabel === 'Gemini 3.8 Flash (Medium)', 'AI paper accepted from gemini-3.8-flash with Gemini 3.8 Flash (Medium) label');
 assert(a1?.paper.sections[0].exercises.length === 8 && a1.paper.sections[0].exercises[0].n === 1, '8 multi-stage exercises normalised and numbered');
 const total = a1?.paper.sections[0].exercises.flatMap((e) => e.stages).reduce((n, s) => n + s.points, 0);
 assert(total === 125, `points add up to 125 (got ${total})`);
@@ -100,7 +102,7 @@ assert(a1?.paper.sections[0].exercises[0].stages[0].prompt.km === KH && a1.paper
 assert(a1?.paper.style?.id === 'standard', 'style attached to the paper');
 
 const req1 = captured[0];
-assert(req1.config.thinking_level === 'low' && req1.responseFormat.mime_type === 'application/json' && !('temperature' in req1.config), 'request uses low thinking, JSON mode, and omits temperature');
+assert(req1.config.thinking_level === 'medium' && req1.responseFormat.mime_type === 'application/json' && !('temperature' in req1.config), 'request uses medium thinking, JSON mode, and omits temperature');
 assert(req1.prompt.includes('"title":{"en":"Complex numbers"') && req1.prompt.includes('"latex":"|z|=') && req1.prompt.includes('Find |z| for z = 3 + 4i.'), 'prompt carries full lesson content (titles, LaTeX, tiers)');
 assert(req1.prompt.includes(EXAM_STYLES[0].brief) && req1.prompt.includes('unmistakably follow this style'), 'prompt carries the selected style brief');
 assert(req1.prompt.includes('HARD, formal, literary, academic Khmer') && req1.prompt.includes('អនុវត្តន៍ដេរីវេ'), 'prompt carries hard-Khmer rules and updated terminology');
@@ -119,7 +121,7 @@ for (let i = 0; i < EXAM_STYLES.length; i++) {
 }
 assert(seenNonces.size === EXAM_STYLES.length, `all ${EXAM_STYLES.length} styles send distinct briefs and fresh request ids`);
 
-// 5. Soft Khmer is rejected -> caller falls back to local builder
+// 5. Soft Khmer is rejected -> caller falls back cleanly
 captured.length = 0;
 reply = fillPaper(mathPaper(), 'គណនា the value of x for the quadratic equation តាមរូបមន្ត');
 const bad1 = await generatePaperAI(item, EXAM_STYLES[1], { seed: 300 });
@@ -134,14 +136,33 @@ const bad3 = await generatePaperAI(item, EXAM_STYLES[1], { seed: 302 });
 assert(bad3 === null, 'one soft-Khmer stage rejects the whole paper (no mixed quality)');
 assert(normalizePaper(null, item, EXAM_STYLES[1]) === null, 'null raw paper is rejected');
 
-// 6. Non-Khmer subject (English) still requires Khmer for the km field
-captured.length = 0;
-reply = { title: { en: 'English Paper', km: 'វិញ្ញាសាភាសាអង់គ្លេស' }, sections: [{ title: { en: 'A', km: 'ផ្នែកទី១' }, exercises: [
-  { title: { en: 'Grammar', km: 'វេយ្យាករណ៍' }, stages: [stage(0), stage(1)] },
-  { title: { en: 'Writing', km: 'ការសរសេរ' }, stages: [stage(2), stage(3)] },
-] }] };
-const en = await generatePaperAI({ subject: 'english', lessons: ['english-1'] }, EXAM_STYLES[3], { seed: 400 });
-assert(!!en && en.paper.points === 50 && en.paper.sections[0].exercises.length === 2, 'English paper accepted and normalised to 50 points');
-assert(captured[0].prompt.includes('"English" (english)') && captured[0].prompt.includes('english-1') && !captured[0].prompt.includes('"Mathematics" (math)'), 'English prompt is for the English subject and its selected lesson');
+// 6. Local fallback exam builder obeys MoEYS rules across all subjects and 8 styles
+const sumPts = (paper) => paper.essay ? paper.essay.points : paper.sections.flatMap((s) => s.exercises).flatMap((e) => e.stages).reduce((n, st) => n + (st.noMark ? 0 : st.points), 0);
+const builtAll = buildPaper([
+  { subject: 'math', lessons: ['math-1', 'math-4'] },
+  { subject: 'physics', lessons: [] },
+  { subject: 'english', lessons: [] },
+  { subject: 'khmer', essayType: 'discussion', lessons: [] },
+], 42, [EXAM_STYLES[5], EXAM_STYLES[2], EXAM_STYLES[3], EXAM_STYLES[0]]);
+assert(builtAll[0].sections[0].exercises.length === 8 && sumPts(builtAll[0]) === 125 && builtAll[0].style?.id === 'debug', 'local math paper has 8 exercises, 125 pts, and carries active debug style');
+assert(builtAll[1].sections[0].exercises.length === 5 && sumPts(builtAll[1]) === 75, 'local physics paper has 5 connected exercises totaling 75 pts');
+assert(builtAll[2].sections.length === 2 && sumPts(builtAll[2]) === 50 && builtAll[2].sections[0].exercises[0].stages[1].noMark === true, 'local english paper has Sections A+B totaling 50 pts with unmarked stage (b)');
+assert(builtAll[3].essay?.points === 75 && builtAll[3].minutes === 80, 'local khmer essay paper is 75 pts / 80 min');
 
-console.log(process.exitCode ? 'RESULT: failures above' : 'RESULT: all AI exam checks pass');
+// 7. Symbolic solver covers core BACII problems cleanly
+const sQuad = solveExercise('Find the complex roots of z² − 6z + 13 = 0.');
+const sDeriv = solveExercise('Find the derivative of 3x^2 - 4x + 5');
+const sInteg = solveExercise('Integrate x^2 + 2x from 0 to 3');
+const sRlc = solveExercise('A series RLC circuit has R = 40 Ω, L = 0.2 H, C = 50 μF at f = 50 Hz.');
+const sPh = solveExercise('Find the pH of 0.10 M CH₃COOH with Ka = 1.8 × 10⁻⁵.');
+const sLin = solveExercise('Solve 3x + 7 = 22');
+const sPure = solveExercise('x^2 - 9 = 0');
+assert(sQuad?.answerLatex && sQuad.graph, 'symbolic solver handles complex-root quadratics with graph');
+assert(sDeriv?.answerLatex?.includes('6x - 4'), 'symbolic solver computes polynomial derivative');
+assert(sInteg?.answer === '18', 'symbolic solver computes definite integral');
+assert(sRlc?.subject === 'physics' && sRlc.steps.length === 4, 'symbolic solver handles series RLC circuit');
+assert(sPh?.subject === 'chem' && sPh.answer.includes('2.87'), 'symbolic solver handles weak acid equilibrium pH');
+assert(sLin?.answer === 'x = 5', 'symbolic solver strips prompts and solves linear equations');
+assert(sPure?.answer?.includes('3') && sPure?.answer?.includes('-3'), 'symbolic solver handles x^2 - 9 = 0 correctly');
+
+console.log(process.exitCode ? 'RESULT: failures above' : 'RESULT: all AI exam, builder & solver checks pass');

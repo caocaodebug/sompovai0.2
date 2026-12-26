@@ -198,7 +198,7 @@ export const DICT = {
   'video.watchExternal': { en: 'Open on YouTube', km: 'បើកមើលលើ YouTube' },
   'video.alternatives': { en: 'Lesson video queue', km: 'បញ្ជីវីដេអូជម្រើសក្នុងមេរៀន' },
   'video.unconfiguredTitle': { en: 'No matching video found for this filter.', km: 'ពុំទាន់រកឃើញវីដេអូសមស្របតាមតម្រងនេះទេ។' },
-  'video.unconfiguredBody': { en: 'Switch the lesson or part above, refresh to query Gemini Search + YouTube, or paste your own YouTube lecture URL below.', km: 'អ្នកអាចផ្លាស់ប្តូរមេរៀន ឬផ្នែកខាងលើ ចុចស្វែងរកឡើងវិញ ឬបិទភ្ជាប់តំណវីដេអូ YouTube ផ្ទាល់ខ្លួនខាងក្រោម។' },
+  'video.unconfiguredBody': { en: 'Switch the lesson or part above, refresh YouTube lesson search, or paste any YouTube lecture URL below to study immediately.', km: 'អ្នកអាចផ្លាស់ប្តូរមេរៀន ឬផ្នែកខាងលើ ចុចស្វែងរកឡើងវិញ ឬបិទភ្ជាប់តំណវីដេអូ YouTube ផ្ទាល់ខ្លួនខាងក្រោមដើម្បីសិក្សាភ្លាមៗ។' },
   'video.pickSubject': { en: 'Subject', km: 'មុខវិជ្ជា' },
   'video.refresh': { en: 'Refresh', km: 'ស្វែងរកឡើងវិញ' },
   'video.openStudy': { en: 'Study Lesson Formulas', km: 'បើកមើលរូបមន្តមេរៀន' },
@@ -212,7 +212,7 @@ export const DICT = {
 
   // Exercise
   'ex.title': { en: 'AI Exercise Helper', km: 'ជំនួយការដោះស្រាយលំហាត់ AI' },
-  'ex.sub': { en: 'Paste any Grade 12 problem. Powered by Gemini Latest Flash (Fast) with structured step-by-step verification.', km: 'ដាក់បញ្ចូលប្រធានលំហាត់ថ្នាក់ទី១២។ ដំណើរការដោយ Gemini Latest Flash (Fast) ជាមួយការផ្ទៀងផ្ទាត់ជំហានដោះស្រាយយ៉ាងក្បោះក្បាយ។' },
+  'ex.sub': { en: 'Paste any Grade 12 problem. Powered by Gemini 3.8 Flash (Medium) and the built-in symbolic solver with step-by-step KaTeX proofs.', km: 'ដាក់បញ្ចូលប្រធានលំហាត់ថ្នាក់ទី១២។ ដំណើរការដោយ Gemini 3.8 Flash (កម្រិតមធ្យម) និងម៉ាស៊ីនគណនាស្វ័យប្រវត្តិ ជាមួយដំណោះស្រាយ KaTeX លម្អិត។' },
   'ex.auto': { en: 'Auto-detect', km: 'វិភាគមុខវិជ្ជាស្វ័យប្រវត្តិ' },
   'ex.placeholder': { en: 'Type or paste your problem here…', km: 'វាយបញ្ចូល ឬបិទភ្ជាប់ប្រធានលំហាត់នៅទីនេះ…' },
   'ex.solve': { en: 'Solve step by step', km: 'ដោះស្រាយម្តងមួយជំហាន' },
@@ -225,7 +225,7 @@ export const DICT = {
   'ex.archive': { en: 'Solved archive', km: 'បណ្ណសារលំហាត់ដែលបានដោះស្រាយ' },
   'ex.archiveClear': { en: 'Clear archive', km: 'សម្អាតបណ្ណសារ' },
   'ex.error': { en: 'This problem could not be solved right now. Your input is kept safe.', km: 'មិនអាចដោះស្រាយលំហាត់នេះបានទេនៅពេលនេះ។ អត្ថបទដែលអ្នកបានបញ្ចូលត្រូវបានរក្សាទុកដដែល។' },
-  'ex.noSolver': { en: 'Gemini Latest Flash could not reach a solution for this prompt, and it is outside the offline exact solver rules. Rephrase the problem clearly and try again.', km: 'ម៉ាស៊ីន AI មិនអាចដំណើរការលំហាត់នេះបានទេនៅពេលនេះ ហើយលំហាត់នេះហួសពីទម្រង់គណនាក្រៅបណ្តាញ។ សូមសរសេរប្រធានឱ្យកាន់តែច្បាស់ រួចព្យាយាមម្តងទៀត។' },
+  'ex.noSolver': { en: 'Please write the equation or values clearly (e.g. z² − 6z + 13 = 0, derivative of x³ − 4x, integral of 2x + 1, RLC with R, L, C, or pH with M and Ka).', km: 'សូមសរសេរសមីការ ឬតម្លៃលេខឱ្យបានច្បាស់លាស់ (ឧ. z² − 6z + 13 = 0, ដេរីវេនៃ x³ − 4x, អាំងតេក្រាលនៃ 2x + 1, សៀគ្វី RLC ឬ pH នៃអាស៊ីត)។' },
   'ex.topic': { en: 'Detected topic', km: 'ប្រធានបទដែលរកឃើញ' },
   'ex.answer': { en: 'Final answer', km: 'ចម្លើយចុងក្រោយ' },
 

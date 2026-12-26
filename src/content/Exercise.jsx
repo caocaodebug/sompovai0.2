@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../lib/store.jsx';
 import { SUBJECTS, subjectById } from '../lib/curriculum.js';
 import { apiPost } from '../lib/api.js';
-import { Icon, Tex, Reveal, useToast } from '../components/ui.jsx';
+import { Icon, MathText, Tex, Reveal, useToast } from '../components/ui.jsx';
 
 /* ---------------- Safe expression evaluator + 2D/3D graph viewer ---------------- */
 function compile(expr) {
@@ -215,11 +215,11 @@ export default function Exercise({ params = {} }) {
             <div className="tiny upper muted" style={{ marginBottom: 6 }}>{t('ex.samples')}</div>
             <div className="preset-row">
               {samples.map((s) => (
-                <button key={s.key} className="chip" onClick={() => { setProblem(s.text); setData(null); setErr(''); }}>{tx({ en: `Sample ${s.key.slice(1)}`, km: `គំរូ ${s.key.slice(1)}` })}</button>
+                <button key={s.key} className="chip" onClick={() => { setProblem(s.text); setData(null); setErr(''); }}><MathText text={tx({ en: `Sample ${s.key.slice(1)}`, km: `គំរូ ${s.key.slice(1)}` })} /></button>
               ))}
             </div>
           </div>
-          <p className="tiny muted mt-3">{tx({ en: 'Powered primarily by Gemini Latest Flash (Fast) on the server, with the built-in exact symbolic solver as an instant backup. No API key is exposed in the browser.', km: 'ដំណើរការជាចម្បងដោយម៉ូដែល Gemini Latest Flash (Fast) នៅលើម៉ាស៊ីនមេ រួមជាមួយម៉ាស៊ីនគណនាជាក់លាក់បម្រុងទុកក្នុងប្រព័ន្ធ។ គ្មានសោ API នៅក្នុងកម្មវិធីរុករកឡើយ។' })}</p>
+          <p className="tiny muted mt-3">{tx({ en: 'Solved step-by-step using Gemini 3.8 Flash (Medium) with automatic 3.7 Flash (Medium) fallback and an exact built-in symbolic solver.', km: 'ដោះស្រាយម្តងមួយជំហានដោយ Gemini 3.8 Flash (កម្រិតមធ្យម) ប្តូរស្វ័យប្រវត្តិទៅ 3.7 Flash (កម្រិតមធ្យម) រួមជាមួយម៉ាស៊ីនគណនាជាក់លាក់ក្នុងប្រព័ន្ធ។' })}</p>
         </section>
 
         <section className="card" aria-live="polite">
@@ -240,7 +240,7 @@ export default function Exercise({ params = {} }) {
           {!loading && err && (
             <div className="dim-message" role="alert" style={{ background: 'rgba(234,33,67,0.12)', flexDirection: 'column', alignItems: 'flex-start' }}>
               <div className="row"><Icon name="alert" size="sm" /> <strong>{t('ex.error')}</strong></div>
-              <span className="small">{err}</span>
+              <span className="small"><MathText text={err} /></span>
               <button className="btn btn-sm" onClick={() => solve()}><Icon name="refresh" size="sm" /> {t('action.retry')}</button>
             </div>
           )}
@@ -254,24 +254,24 @@ export default function Exercise({ params = {} }) {
 
           {!loading && data && (
             <div className="col gap-2">
-              <div className="small muted">{t('ex.topic')}: <strong style={{ color: 'var(--ink)' }}>{tx(data.topic)}</strong></div>
+              <div className="small muted">{t('ex.topic')}: <strong style={{ color: 'var(--ink)' }}><MathText text={tx(data.topic)} /></strong></div>
               {data.latexSteps?.length ? (
                 <div className="formula-stage"><Tex tex={data.latexSteps.join(' \\qquad ')} block /></div>
               ) : null}
               {data.steps.map((s, i) => (
                 <div key={i} className="step-card" style={{ animationDelay: `${i * 90}ms` }}>
-                  <span className="step-num">{i + 1}</span>
+                  <span className="step-num"><Tex tex={String(i + 1)} /></span>
                   <div className="col" style={{ gap: 3 }}>
-                    <strong className="small">{tx(s.title)}</strong>
-                    <span className="small muted">{tx(s.detail)}</span>
+                    <strong className="small"><MathText text={tx(s.title)} /></strong>
+                    <span className="small muted"><MathText text={tx(s.detail)} /></span>
                   </div>
                 </div>
               ))}
               <div className="answer-card" style={{ animation: 'pageIn 520ms var(--spring) both', animationDelay: `${data.steps.length * 90}ms` }}>
                 <div className="tiny upper">{t('ex.answer')}</div>
-                <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{data.answerLatex ? <Tex tex={data.answerLatex} /> : data.answer}</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{data.answerLatex ? <Tex tex={data.answerLatex} /> : <MathText text={data.answer} />}</div>
               </div>
-              {data.note ? <p className="tiny muted">{tx(data.note)}</p> : null}
+              {data.note ? <p className="tiny muted"><MathText text={tx(data.note)} /></p> : null}
               {data.subject === 'math' && data.graph ? (
                 <button className="btn btn-primary" onClick={() => setShowGraph(true)}><Icon name="chart" size="sm" /> {t('ex.revealGraph')}</button>
               ) : null}
@@ -282,7 +282,7 @@ export default function Exercise({ params = {} }) {
 
       <section className="section">
         <div className="section-head">
-          <h2>{t('ex.archive')} <span className="muted small">({state.history.length}/40)</span></h2>
+          <h2>{t('ex.archive')} <span className="muted small">(<Tex tex={`${state.history.length}/40`} />)</span></h2>
           {state.history.length > 0 && <button className="btn btn-sm" onClick={() => dispatch({ type: 'clearHistory' })}><Icon name="trash" size="sm" /> {t('ex.archiveClear')}</button>}
         </div>
         {state.history.length === 0 ? (
@@ -293,14 +293,14 @@ export default function Exercise({ params = {} }) {
               <details key={h.id} className="archive-item">
                 <summary>
                   <span className="chip">{tx(subjectById(h.subject)?.name || { en: h.subject, km: h.subject })}</span>
-                  <span className="grow truncate">{h.problem}</span>
+                  <span className="grow truncate"><MathText text={h.problem} /></span>
                   <span className="tiny muted">{new Date(h.at).toLocaleString()}</span>
                   <button className="btn-icon" style={{ width: 30, height: 30, minWidth: 30 }} onClick={(e) => { e.preventDefault(); dispatch({ type: 'removeHistory', id: h.id }); }} aria-label={t('action.delete')}><Icon name="trash" size="sm" /></button>
                 </summary>
                 <div className="col mt-2" style={{ gap: 8 }}>
                   {h.engineLabel ? <div className="tiny muted">{h.engineLabel}</div> : null}
-                  {h.steps.map((s, i) => <div key={i} className="small"><b>{i + 1}. {tx(s.title)}</b> — {tx(s.detail)}</div>)}
-                  <div className="answer-inline small">{t('ex.answer')}: {h.answer}</div>
+                  {h.steps.map((s, i) => <div key={i} className="small"><b><Tex tex={`${i + 1}.`} /> <MathText text={tx(s.title)} /></b> — <MathText text={tx(s.detail)} /></div>)}
+                  <div className="answer-inline small">{t('ex.answer')}: {h.answerLatex ? <Tex tex={h.answerLatex} /> : <MathText text={h.answer} />}</div>
                 </div>
               </details>
             ))}

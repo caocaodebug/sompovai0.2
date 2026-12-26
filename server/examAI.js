@@ -1,11 +1,12 @@
-// AI exam generation. Sends the full selected lesson content to Gemini Latest Flash
-// ('gemini-helium') and asks for a paper in the requested style, in English and
-// formal academic Hard-Khmer. Falls back to the local builder when unavailable.
+// AI exam generation. Sends the full selected lesson content to Gemini 3.8 Flash
+// (Medium), with automatic fallback to 3.7 Flash (Medium), and requests a paper
+// in the exact rotating MoEYS style, in formal academic Hard-Khmer and English,
+// with all numbers, variables, and equations typeset in KaTeX ($...$).
 import { LESSONS, subjectById } from '../src/lib/curriculum.js';
 import { generateGemini, parseJsonLoose, modelLabel } from './gemini.mjs';
 
-const KHMER_STYLE = 'KHMER LANGUAGE RULES (mandatory): Every "km" field must be written in HARD, formal, literary, academic Khmer at Grade 12 BACII standard. Translate the complete mathematical or scientific meaning naturally, never English words one by one. Use authentic Khmer syntax, complete formal clauses, standard MoEYS Khmer terminology (for example: សមីការ, ដេរីវេ, អនុវត្តន៍ដេរីវេ, អាំងតេក្រាល, អាំប៉េដង់, កំហាប់អ៊ីយ៉ុងអ៊ីដ្រូសែន, ម៉ូលេគុល, មាឌ, មុំផាស, អាំងទែផេរ៉ង់), and Khmer punctuation (។ ៖ « »). Never leave English function words or English sentence structure inside Khmer text. BAD (soft literal Khmer): «គណនា តម្លៃ នៃ x ដោយ ការ ប្រើ រូបមន្ត» — NEVER write like this. GOOD (hard academic Khmer): «ចូរអនុវត្តរូបមន្តស្តង់ដារ ដើម្បីគណនាតម្លៃនៃ x ព្រមទាំងបញ្ជាក់ហេតុផលនៃជំហានដោះស្រាយនីមួយៗឱ្យបានក្បោះក្បាយ។»';
-const BILINGUAL = 'Every text field except "difficulty", "formula" and "plain" must be an object {"en": "English text", "km": "អក្សរខ្មែរ"}. The "km" text must be complete formal academic Khmer in its own right. Math must use standard LaTeX inside "formula". Reply with valid JSON only.';
+const KHMER_STYLE = 'KHMER LANGUAGE RULES (mandatory): Every "km" field must be written in HARD, formal, literary, academic Khmer at Grade 12 BACII standard. Translate the complete mathematical or scientific meaning naturally, never English words one by one. Use authentic Khmer syntax, complete formal clauses, standard MoEYS Khmer terminology (for example: សមីការ, ដេរីវេ, អនុវត្តន៍ដេរីវេ, អាំងតេក្រាល, អាំប៉េដង់, កំហាប់អ៊ីយ៉ុងអ៊ីដ្រូសែន, ម៉ូលេគុល, មាឌ, មុំផាស, អាំងទែផេរ៉ង់), and Khmer punctuation (។ ៖ « »). Never leave English function words or English sentence structure inside Khmer text. BAD (soft literal Khmer): «គណនា តម្លៃ នៃ x ដោយ ការ ប្រើ រូបមន្ត» — NEVER write like this. GOOD (hard academic Khmer): «ចូរអនុវត្តរូបមន្តស្តង់ដារ ដើម្បីគណនាតម្លៃនៃ $x$ ព្រមទាំងបញ្ជាក់ហេតុផលនៃជំហានដោះស្រាយនីមួយៗឱ្យបានក្បោះក្បាយ។»';
+const BILINGUAL = 'Every text field except "difficulty", "formula" and "plain" must be an object {"en": "English text", "km": "អក្សរខ្មែរ"}. The "km" text must be complete formal academic Khmer in its own right. KATEX RULE (mandatory): Wrap every mathematical expression, equation, variable, formula, calculation step, and numerical quantity with units in inline KaTeX `$...$` inside both "en" and "km" (for example `$z = 3 + 4i$`, `$R = 40\\,\\Omega$`, `$\\mathrm{pH} = 2.87$`, `$125\\ \\text{pts}$`). Put raw LaTeX (without `$` delimiters) inside "formula". Reply with valid JSON only.';
 const KHMER_RE = /[\u1780-\u17FF]/;
 const LATIN_STOP = /\b(the|and|of|to|for|with|from|this|that|these|those|find|show|explain|calculate|what|which|where|when|is|are|was|were|be|by|in|on|at|as|or|not|if|then|solve|value|step|answer|question|each|using|given)\b/i;
 
@@ -17,7 +18,7 @@ export function isHardKhmer(km, en = '') {
   if (/(?:[A-Za-z][A-Za-z'-]{1,}\s+){3,}[A-Za-z][A-Za-z'-]{1,}/.test(k)) return false;
   if (LATIN_STOP.test(k.replace(/\\[A-Za-z]+/g, ' '))) return false;
   const khmerChars = (k.match(/[\u1780-\u17FF]/g) || []).length;
-  const latinLetters = k.replace(/[^A-Za-z]/g, '').length;
+  const latinLetters = k.replace(/\$[^$]+\$/g, ' ').replace(/[^A-Za-z]/g, '').length;
   if (latinLetters > khmerChars) return false;
   if (e.length >= 24 && k.length < e.length * 0.35) return false;
   return true;
@@ -53,6 +54,22 @@ export function lessonDigest(subject, lessonIds) {
   }));
 }
 
+function subjectStructureRule(subject, essayType) {
+  if (subject === 'math') {
+    return 'Exact MoEYS Math structure: 1 section containing EXACTLY 8 multi-stage exercises (2 easy, 3 medium, 3 hard), totaling EXACTLY 125 points in 140 minutes. Include "graphItem": true on exercises 6 and 8 (function/curve analysis).';
+  }
+  if (['physics', 'chem', 'bio'].includes(subject)) {
+    return 'Exact MoEYS Science structure: 1 section containing EXACTLY 5 connected multi-stage exercises (3 to 5 stages each), totaling EXACTLY 75 points.';
+  }
+  if (subject === 'english') {
+    return 'Exact MoEYS English structure (50 points total): Section A ("Section A: Double-stage questions (20 points)") has 3 exercises, each with 2 stages (A scored 7, 7, 6; B unmarked grammar rule verification with points: 0, noMark: true). Section B ("Section B: Multi-stage exercises (30 points)") has 3 exercises, each with stage (A) worth 8 pts and stage (B) worth 2 pts.';
+  }
+  if (subject === 'khmer') {
+    return `Exact MoEYS Khmer Literature structure (75 points, 80 minutes): 1 formal ${essayType} essay topic (Introduction 20 + Body 35 + Conclusion 20).`;
+  }
+  return '';
+}
+
 export async function generatePaperAI(item, style, { seed = 1 } = {}) {
   const subject = item.subject;
   const s = subjectById(subject);
@@ -68,32 +85,33 @@ export async function generatePaperAI(item, style, { seed = 1 } = {}) {
   const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const shape = isKhmer
     ? `Return: {"title":{"en":"...","km":"..."},"coverage":["lesson-id",...],"essay":{"prompt":{"en":"...","km":"..."}},"sections":[]}. The essay prompt is one ${essayType} task about the selected Khmer literature lessons.`
-    : `Return: {"title":{"en":"...","km":"..."},"coverage":["lesson-id",...],"sections":[{"title":{"en":"...","km":"..."},"exercises":[{"title":{"en":"...","km":"..."},"difficulty":"easy|medium|hard","formula":"LaTeX optional","plain":"plain text optional","stages":[{"label":"(a)","prompt":{"en":"...","km":"..."},"points":5,"answer":{"en":"...","km":"..."}}]}]}]}.`;
+    : `Return: {"title":{"en":"...","km":"..."},"coverage":["lesson-id",...],"sections":[{"title":{"en":"...","km":"..."},"exercises":[{"title":{"en":"...","km":"..."},"difficulty":"easy|medium|hard","formula":"LaTeX optional","plain":"plain text optional","graphItem":false,"stages":[{"label":"(a)","prompt":{"en":"...","km":"..."},"points":5,"answer":{"en":"...","km":"..."}}]}]}]}.`;
 
   const prompt = [
     `You are a senior Cambodian national exam (BACII) paper setter. Create a complete, original mock examination in the exam style "${style.name.en}" for the subject "${s.name.en}" (${subject}).`,
     `Style instructions: ${style.brief} (${style.kmBrief})`,
     `The whole paper must unmistakably follow this style. If an exercise or stage could sit in an ordinary paper, rewrite it so the style is obvious from the question itself, not only from the title.`,
     `Paper structure: ${shape}`,
+    subjectStructureRule(subject, essayType),
     `Selected lessons: ${lessons.length} lesson(s) — ${lessonIds.join(', ')}. Cover every selected lesson carefully using its chapter, summary, tips, strategy, formulas, variables, and tiers. List every used lesson id in "coverage". Never repeat a question or number pattern.`,
     `Total points: ${s.exam.points}. Time: ${s.exam.minutes} minutes. Points across all marked stages must add up to exactly ${s.exam.points}.`,
     `Originality: fresh request (seed ${seed}, request id ${nonce}). Invent new numbers, contexts, and wording.`,
     isEnglish
       ? 'For English, write crisp academic questions in English and formal Khmer translations in "km".'
-      : 'Mathematics and science prompts: provide exact LaTeX in "formula" and complete worked answers in both languages.',
+      : 'Mathematics and science prompts: provide exact LaTeX in "formula" and complete worked answers with KaTeX `$...$` in both languages.',
     isKhmer ? 'The Khmer essay prompt must be a formal literary Khmer topic (ប្រធានបទអត្ថបទតែងសេចក្តី) using high academic register.' : '',
     KHMER_STYLE,
     BILINGUAL,
     `Selected lessons (full content): ${digest}`,
   ].filter(Boolean).join('\n\n');
 
-  // Use Gemini Latest Flash (fast low thinking first for responsiveness, or medium for deep structure)
+  // Use Gemini 3.8 Flash (Medium thinking), falling back cleanly to 3.7 Flash (Medium)
   const result = await generateGemini(prompt, {
     json: true,
-    thinkingLevel: 'low',
-    attemptTimeoutMs: 28000,
-    lastTimeoutMs: 32000,
-    overallMs: 55000,
+    thinkingLevel: 'medium',
+    attemptTimeoutMs: 32000,
+    lastTimeoutMs: 36000,
+    overallMs: 65000,
     maxOutputTokens: 8192,
     seed: Number.isInteger(seed) ? seed : undefined,
   });
@@ -105,7 +123,7 @@ export async function generatePaperAI(item, style, { seed = 1 } = {}) {
   return {
     paper,
     engine: `gemini:${result.model}`,
-    engineLabel: result.label || modelLabel(result.model),
+    engineLabel: result.label || modelLabel(result.model, 'medium'),
     model: result.model,
   };
 }

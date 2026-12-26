@@ -83,6 +83,121 @@ export function Tex({ tex, block = false, className = '' }) {
   return <Tag className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+const SUP_MAP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '-', 'ⁿ': 'n' };
+const SUB_MAP = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9' };
+const GREEK_MAP = {
+  α: '\\alpha', β: '\\beta', γ: '\\gamma', δ: '\\delta', ε: '\\varepsilon', ζ: '\\zeta', η: '\\eta',
+  θ: '\\theta', λ: '\\lambda', μ: '\\mu', µ: '\\mu', π: '\\pi', ρ: '\\rho', σ: '\\sigma',
+  τ: '\\tau', φ: '\\varphi', ω: '\\omega', Γ: '\\Gamma', Δ: '\\Delta', Θ: '\\Theta',
+  Λ: '\\Lambda', Σ: '\\Sigma', Φ: '\\Phi', Ω: '\\Omega',
+};
+
+function unicodeToLatex(expr) {
+  let s = String(expr || '').trim();
+  // Normalize superscripts and subscripts
+  s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+/g, (m) => `^{${[...m].map((c) => SUP_MAP[c] || c).join('')}}`);
+  s = s.replace(/[₀₁₂₃₄₅₆₇₈₉]+/g, (m) => `_{${[...m].map((c) => SUB_MAP[c] || c).join('')}}`);
+  // Chemical brackets like [H^+] or [OH^-]
+  s = s.replace(/\b(pH|pOH|Ka|Kb|Kc|Kp|Kw)\b/g, (w) => {
+    if (w === 'pH' || w === 'pOH') return `\\mathrm{${w}}`;
+    return `${w[0]}_${w[1]}`;
+  });
+  s = s.replace(/\[([A-Za-z][A-Za-z0-9_{}]*(?:\^\{[+-]\})?)\]/g, '[\\mathrm{$1}]');
+  s = s.replace(/√\(([^)]+)\)/g, '\\sqrt{$1}').replace(/√([A-Za-z0-9Δ]+)/g, '\\sqrt{$1}').replace(/√/g, '\\sqrt{}');
+  s = s
+    .replace(/×/g, ' \\times ')
+    .replace(/·/g, ' \\cdot ')
+    .replace(/÷/g, ' \\div ')
+    .replace(/±/g, ' \\pm ')
+    .replace(/∓/g, ' \\mp ')
+    .replace(/≤/g, ' \\le ')
+    .replace(/≥/g, ' \\ge ')
+    .replace(/≠/g, ' \\neq ')
+    .replace(/≈/g, ' \\approx ')
+    .replace(/⇌/g, ' \\rightleftharpoons ')
+    .replace(/→/g, ' \\to ')
+    .replace(/⇒/g, ' \\Rightarrow ')
+    .replace(/[−–]/g, '-')
+    .replace(/∞/g, '\\infty ')
+    .replace(/∫/g, '\\int ')
+    .replace(/°C/g, '^{\\circ}\\text{C}')
+    .replace(/°/g, '^{\\circ}')
+    .replace(/%/g, '\\%');
+  s = s.replace(/[\u0370-\u03FFµ]/g, (ch) => (GREEK_MAP[ch] ? `${GREEK_MAP[ch]} ` : ch));
+  // Format chemical formulas like CH_{3}COOH safely
+  s = s.replace(/\b(CH_\{3\}COOH|H_\{2\}SO_\{4\}|NaOH|HCl|KOH|NH_\{3\})\b/g, '\\mathrm{$1}');
+  // Unit suffixes preceded by space or digit
+  s = s.replace(/(\d|\})\s+(Hz|kHz|MHz|nm|mH|m\/s|km\/h|mol\/L|mol|atm|Pa|kg|pts|min|M|H|F|V|A|J|W|K)\b/g, '$1\\,\\text{$2}');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
+const DELIM_RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^$\n]+?\$|\\\([\s\S]+?\\\))/g;
+const KHMER_SPLIT_RE = /([\u1780-\u17FF\u200B]+)/g;
+const URL_PROTECT_RE = /(https?:\/\/[^\s)]+|[^\s@]+@[^\s@]+\.[^\s@]+)/g;
+// Matches equations, formulas, scientific values, Greek/operator tokens, and numbers (skipping English hyphenated prose).
+const MATH_CHUNK_RE = /((?:[\[\]()]?[A-Za-z0-9\u0370-\u03FFµ∫√∞⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉'°.,]+(?:\^\{[^}]+\}|\^[A-Za-z0-9(+-]+|_[A-Za-z0-9]+)?[\[\]()]?)(?:\s*(?:=|≈|≠|≤|≥|<|>|±|∓|→|⇒|⇌|×|·|÷|−|\+|-|\/|\*|∧)\s*(?:[\[\]()]?[A-Za-z0-9\u0370-\u03FFµ∫√∞⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉'°.,]+(?:\^\{[^}]+\}|\^[A-Za-z0-9(+-]+|_[A-Za-z0-9]+)?[\[\]()]?))+|[+-]?\d+(?:[.,]\d+)?(?:\s*[×*]\s*10(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+|\^-?\d+))?(?:\s*(?:Ω|µF|μF|mH|nF|kHz|MHz|Hz|nm|mol\/L|m\/s|km\/h|atm|Pa|kg|°C|°|%|M|H|F|V|A|J|W|K|pts|min))?|[A-Za-z\u0370-\u03FFµ][A-Za-z0-9]*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉]+|\^[A-Za-z0-9-]+|_[A-Za-z0-9]+)|[αβγδεζηθλμπρστφωΔΘΛΣΦΩ]|√\([^)]+\)|√[A-Za-z0-9Δ]+)/g;
+
+function shouldFormatAsMath(tok) {
+  if (!tok || !tok.trim()) return false;
+  const s = tok.trim();
+  // Skip pure alphabetic English words connected by ASCII hyphens (e.g. "step-by-step", "real-life")
+  if (/^[A-Za-z]+(?:-[A-Za-z]+)+$/.test(s)) return false;
+  // Skip slash-separated plain English pairs (e.g. "and/or", "on/off", "True/False")
+  if (/^[A-Za-z]+(?:\/[A-Za-z]+)+$/.test(s) && s.length > 5 && !/[=^_()]/.test(s)) return false;
+  // Require at least one digit, math symbol, operator (=, <, >, ≤, ≥, ±, ×, −, ^, _), Greek letter, or unit
+  return /[\d=≈≠≤≥<>±∓→⇒⇌×·÷−^_√∫∞°%\u0370-\u03FFµ⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉]/.test(s);
+}
+
+function renderNonKhmer(text, keyPrefix) {
+  return text.split(URL_PROTECT_RE).map((seg, ui) => {
+    if (!seg) return null;
+    if (URL_PROTECT_RE.test(seg)) {
+      URL_PROTECT_RE.lastIndex = 0;
+      return <React.Fragment key={`${keyPrefix}-u${ui}`}>{seg}</React.Fragment>;
+    }
+    const out = [];
+    let last = 0;
+    MATH_CHUNK_RE.lastIndex = 0;
+    let m;
+    while ((m = MATH_CHUNK_RE.exec(seg)) !== null) {
+      const idx = m.index;
+      const val = m[0];
+      if (!shouldFormatAsMath(val)) continue;
+      if (idx > last) out.push(seg.slice(last, idx));
+      out.push(<Tex key={`${keyPrefix}-u${ui}-m${idx}`} tex={unicodeToLatex(val)} />);
+      last = idx + val.length;
+    }
+    if (last < seg.length) out.push(seg.slice(last));
+    return <React.Fragment key={`${keyPrefix}-u${ui}`}>{out}</React.Fragment>;
+  });
+}
+
+export function MathText({ text, className = '', as: Tag = 'span' }) {
+  const raw = String(text ?? '');
+  if (!raw) return null;
+  const parts = raw.split(DELIM_RE);
+  const nodes = parts.map((part, i) => {
+    if (!part) return null;
+    if ((part.startsWith('$$') && part.endsWith('$$')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
+      return <Tex key={`b-${i}`} tex={part.slice(2, -2).trim()} block />;
+    }
+    if (part.startsWith('$') && part.endsWith('$')) {
+      return <Tex key={`i-${i}`} tex={part.slice(1, -1).trim()} />;
+    }
+    if (part.startsWith('\\(') && part.endsWith('\\)')) {
+      return <Tex key={`i-${i}`} tex={part.slice(2, -2).trim()} />;
+    }
+    return part.split(KHMER_SPLIT_RE).map((sub, j) => {
+      if (!sub) return null;
+      if (/^[\u1780-\u17FF\u200B]+$/.test(sub)) {
+        return <React.Fragment key={`k-${i}-${j}`}>{sub}</React.Fragment>;
+      }
+      return <React.Fragment key={`n-${i}-${j}`}>{renderNonKhmer(sub, `${i}-${j}`)}</React.Fragment>;
+    });
+  });
+  return Tag === React.Fragment ? <>{nodes}</> : <Tag className={className}>{nodes}</Tag>;
+}
+
 /* ---------------- Scroll reveal (IntersectionObserver) ---------------- */
 export function Reveal({ children, delay = 0, className = '', as: Tag = 'div', style, ...rest }) {
   const ref = useRef(null);

@@ -1,5 +1,5 @@
-// Offline check of the Gemini Latest Flash ('gemini-helium') Interactions API chain,
-// fallback to 'gemini-4-hydrogen', header injection, cooldowns, and health status.
+// Offline check of the Gemini 3.8 Flash (Medium) Interactions API chain,
+// fallback to Gemini 3.7 Flash (Medium), header injection, cooldowns, and health status.
 // Mocks global fetch (handling Request objects from @google/genai) with no network calls.
 // Run: node scripts/test-gemini-chain.mjs
 process.env.GEMINI_API_KEY = 'test-key-1';
@@ -13,8 +13,8 @@ globalThis.fetch = async (urlOrReq, init = {}) => {
   if (u.includes('/models?')) {
     return new Response(JSON.stringify({
       models: [
-        { name: 'models/gemini-helium', displayName: 'Gemini Latest Flash (Fast)', supportedGenerationMethods: ['generateContent'] },
-        { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Flash-Lite', supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/gemini-3.7-flash', displayName: 'Gemini 3.7 Flash', supportedGenerationMethods: ['generateContent'] },
       ],
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
@@ -35,9 +35,9 @@ globalThis.fetch = async (urlOrReq, init = {}) => {
     mime: body.response_format?.mime_type,
   });
 
-  // Simulate: key 1 returns 503 on gemini-helium, key 2 succeeds on gemini-helium.
-  if (model === 'gemini-helium' && key === 1) {
-    return new Response(JSON.stringify({ error: { code: 503, message: 'high demand' } }), { status: 503, headers: { 'content-type': 'application/json' } });
+  // Simulate: all keys exhausted on 3.8 Flash -> falls back to 3.7 Flash cleanly.
+  if (model === 'gemini-3.8-flash' && key === 1) {
+    return new Response(JSON.stringify({ error: { code: 429, message: 'RESOURCE_EXHAUSTED: quota exhausted' } }), { status: 429, headers: { 'content-type': 'application/json' } });
   }
   return new Response(JSON.stringify({
     id: 'int-1',
@@ -52,27 +52,27 @@ const { geminiStatus, generateGemini, fetchModels, generateWithModel, FEATURED_M
 
 const models = await fetchModels({ force: true });
 console.log('flash chain:', models.flash.join(' -> '));
-const ok1 = await generateGemini('hello', { json: true, thinkingLevel: 'low', attemptTimeoutMs: 1500 });
+const ok1 = await generateGemini('hello', { json: true, thinkingLevel: 'medium', attemptTimeoutMs: 1500 });
 console.log('first call ->', ok1?.model, 'key', ok1?.keyIndex + 1, 'thinking', ok1?.thinking, '| label:', ok1?.label);
 const status = await geminiStatus();
 console.log('featured:', status.featuredModel, '| cooling:', status.cooling.length, '| lastSuccess:', status.lastSuccess?.model);
 
-// Next call uses cooled key 1 / falls back cleanly to key 2 on gemini-helium.
+// Next call uses cooled key 1 / falls back cleanly to key 2 on gemini-3.8-flash.
 calls.length = 0;
-const ok2 = await generateGemini('again', { json: true, thinkingLevel: 'low', attemptTimeoutMs: 1500 });
-const lowAndJson = calls.length > 0 && calls.every((c) => c.mime === 'application/json' && c.thinking === 'low' && c.store === false && !c.hasTemperature);
+const ok2 = await generateGemini('again', { json: true, thinkingLevel: 'medium', attemptTimeoutMs: 1500 });
+const mediumAndJson = calls.length > 0 && calls.every((c) => c.mime === 'application/json' && c.thinking === 'medium' && c.store === false && !c.hasTemperature);
 const uaValid = calls.length > 0 && calls.every((c) => c.userAgent.includes('aistudio-build'));
 
 // Direct fallback model test
 calls.length = 0;
-const ok3 = await generateWithModel('gemini-4-hydrogen', 'direct', { timeoutMs: 1500 });
+const ok3 = await generateWithModel('gemini-3.7-flash', 'direct', { thinkingLevel: 'medium', timeoutMs: 1500 });
 
 const assert = (cond, msg) => { if (!cond) { console.error('FAIL:', msg); process.exitCode = 1; } else console.log('PASS:', msg); };
-assert(FEATURED_MODEL === 'gemini-helium', 'FEATURED_MODEL is gemini-helium');
-assert(models.flash.join(',') === 'gemini-helium,gemini-4-hydrogen', 'chain is gemini-helium -> gemini-4-hydrogen');
-assert(ok1?.model === 'gemini-helium' && ok1?.keyIndex === 1, 'helium key 1 503 fails over cleanly to key 2');
-assert(ok2?.model === 'gemini-helium' && ok2?.keyIndex === 1, 'cooldown skips exhausted key 1 and succeeds on key 2');
-assert(lowAndJson, 'Interactions API uses store:false, thinking_level, JSON response_format, and omits temperature');
+assert(FEATURED_MODEL === 'gemini-3.8-flash', 'FEATURED_MODEL is gemini-3.8-flash');
+assert(models.flash[0] === 'gemini-3.8-flash' && models.flash[1] === 'gemini-3.7-flash', 'chain starts with gemini-3.8-flash -> gemini-3.7-flash');
+assert(ok1?.model === 'gemini-3.8-flash' && ok1?.keyIndex === 1, '3.8-flash key 1 429 fails over cleanly to key 2');
+assert(ok2?.model === 'gemini-3.8-flash' && ok2?.keyIndex === 1, 'cooldown skips exhausted key 1 and succeeds on key 2');
+assert(mediumAndJson, 'Interactions API uses store:false, thinking_level=medium, JSON response_format, and omits temperature');
 assert(uaValid, 'User-Agent includes aistudio-build');
-assert(ok1?.label === 'Gemini Latest Flash (Fast)', 'featured model display label is Gemini Latest Flash (Fast)');
-assert(ok3?.model === 'gemini-4-hydrogen', 'direct fallback model works cleanly');
+assert(ok1?.label === 'Gemini 3.8 Flash (Medium)', 'featured model display label is Gemini 3.8 Flash (Medium)');
+assert(ok3?.model === 'gemini-3.7-flash' && ok3?.label === 'Gemini 3.7 Flash (Medium)', 'direct 3.7 Flash (Medium) fallback works cleanly');
