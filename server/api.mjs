@@ -346,6 +346,20 @@ async function handle(req, res, pathname) {
     });
   }
 
+  if ((pathname === '/api/download-design' || pathname === '/study-sanctuary-design.zip') && (req.method === 'GET' || req.method === 'HEAD')) {
+    const zipPath = path.join(__dirname, '..', 'public', 'study-sanctuary-design.zip');
+    if (fs.existsSync(zipPath)) {
+      const stat = fs.statSync(zipPath);
+      res.statusCode = 200;
+      res.setHeader('content-type', 'application/zip');
+      res.setHeader('content-disposition', 'attachment; filename="study-sanctuary-design.zip"');
+      res.setHeader('content-length', stat.size);
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(zipPath).pipe(res);
+    }
+    return send(res, 404, { ok: false, error: 'NOT_FOUND' });
+  }
+
   if (pathname === '/api/ai/models' && req.method === 'GET') {
     const force = queryUrl.searchParams.get('refresh') === '1';
     if (force) await fetchModels({ force: true });

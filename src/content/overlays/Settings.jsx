@@ -125,6 +125,16 @@ export default function SettingsPanel({ open, onClose, openSignIn }) {
         </section>
 
         <section className="settings-block">
+          <div className="card-title">{tx({ en: 'Design system export', km: 'ទាញយកកញ្ចប់រចនា (Design System .zip)' })}</div>
+          <p className="tiny muted">{tx({ en: 'Export 100% of this webapp’s full design, tokens, CSS, UI components, sound design, and preview in a single .zip archive.', km: 'ទាញយកឯកសាររចនាទាំងអស់ រួមទាំង Design Tokens, CSS, UI Components និងរូបភាពគំរូជាឯកសារ .zip តែមួយ។' })}</p>
+          <div className="row wrap mt-2">
+            <a className="btn btn-sm btn-primary" href="/study-sanctuary-design.zip" download="study-sanctuary-design.zip">
+              <Icon name="sparkles" size="sm" /> {tx({ en: 'Download Design (.zip)', km: 'ទាញយក Design System (.zip)' })}
+            </a>
+          </div>
+        </section>
+
+        <section className="settings-block">
           <div className="card-title">{t('settings.account')}</div>
           <p className="small">
             {state.syncUser
