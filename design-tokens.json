@@ -1,0 +1,35 @@
+{
+  "template": {
+    "name": "Sanctuary Color Template",
+    "note": "No color template file existed in the repository, so this seed template was read from the two reference images and the glassmorphism guidance. Every theme and role derives from these hues.",
+    "hues": {
+      "primary": "#F2704A",
+      "secondary": "#F3A0BE",
+      "tertiary": "#F5C451",
+      "sky": "#CFE3FF",
+      "ink": "#17171F",
+      "surface": "#FFFFFF",
+      "muted": "#6E7183"
+    }
+  },
+  "roles": {
+    "primaryAccent": "#F2704A",
+    "secondaryAccent": "#F3A0BE",
+    "tertiaryAccent": "#F5C451",
+    "ink": "#17171F",
+    "surface": "#FFFFFF",
+    "background": "#CFE3FF",
+    "mutedText": "#6E7183"
+  },
+  "themes": {
+    "dawn": { "label": { "en": "Aurora Dawn", "km": "អរុណរះ" }, "kind": "bright", "bg": ["#DCE9FF", "#EFE7FF", "#FFF1E9"], "glass": "rgba(255,255,255,0.62)", "glassStrong": "rgba(255,255,255,0.78)", "border": "rgba(255,255,255,0.75)", "ink": "#17171F", "panel": "#F2704A", "accentText": "#B23C17", "panelInk": "#25110B", "muted": "#5E6277" },
+    "dusk": { "label": { "en": "Blossom Dusk", "km": "លិចថ្ងៃផ្កា" }, "kind": "bright", "bg": ["#FFE5EE", "#F2E4FF", "#FFF0E4"], "glass": "rgba(255,255,255,0.60)", "glassStrong": "rgba(255,255,255,0.80)", "border": "rgba(255,255,255,0.78)", "ink": "#2A1626", "panel": "#F2704A", "accentText": "#B23C17", "panelInk": "#1B0C07", "muted": "#6D5870" },
+    "nebula": { "label": { "en": "Midnight Nebula", "km": "យប់អច្ឆរិយៈ" }, "kind": "dark", "bg": ["#0B0E1A", "#17102A", "#1B0F1E"], "glass": "rgba(255,255,255,0.07)", "glassStrong": "rgba(20,18,38,0.72)", "border": "rgba(255,255,255,0.16)", "ink": "#F5F2FF", "panel": "#F2704A", "accentText": "#FF9A7A", "panelInk": "#1B0C07", "muted": "#B5B1CC" },
+    "emerald": { "label": { "en": "Emerald Tide", "km": "រលកមរកត" }, "kind": "dark", "bg": ["#06130F", "#0B1B1C", "#10201A"], "glass": "rgba(255,255,255,0.06)", "glassStrong": "rgba(9,30,26,0.72)", "border": "rgba(255,255,255,0.14)", "ink": "#ECFFF7", "panel": "#F2704A", "accentText": "#FF9A7A", "panelInk": "#1B0C07", "muted": "#A6C3B8" }
+  },
+  "spacing": { "xs": "6px", "sm": "10px", "md": "16px", "lg": "24px", "xl": "36px", "2xl": "56px", "3xl": "88px" },
+  "radius": { "shell": "44px", "card": "30px", "inner": "22px", "tile": "20px", "pill": "999px" },
+  "blur": { "glass": "18px", "strong": "28px", "dock": "22px" },
+  "motion": { "spring": "cubic-bezier(0.32, 0.72, 0, 1)", "springSoft": "cubic-bezier(0.22, 1, 0.36, 1)", "micro": "160ms", "panel": "380ms", "page": "520ms", "ambient": "9s", "stagger": "48ms" },
+  "fontSizes": { "sm": "0.9", "md": "1", "lg": "1.12", "xl": "1.26" }
+}

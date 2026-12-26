@@ -1,0 +1,10 @@
+/freebuff-sites-build/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/exam-cycle.json
+data/videos.json
+.DS_Store
+*.log
