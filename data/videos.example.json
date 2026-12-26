@@ -1,0 +1,13 @@
+[
+  {
+    "id": "example-math-01",
+    "subject": "math",
+    "title": "EXAMPLE ENTRY — replace with a verified lesson video title",
+    "channel": "EXAMPLE channel",
+    "url": "https://example.com/watch?v=example",
+    "part": 1,
+    "tags": ["both"],
+    "embedAllowed": true,
+    "note": "Only add entries whose owner allows embedding. Copy this file to data/videos.json and delete entries you have not verified."
+  }
+]
